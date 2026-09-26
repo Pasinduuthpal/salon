@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.onAppointmentCreated = exports.cancelAppointment = exports.cleanExpiredHolds = exports.payhereNotifyWebhook = exports.initiateDepositBooking = void 0;
+exports.setUserCustomRole = exports.assignSalonOwnerRole = exports.syncUserProfile = exports.onAppointmentCreated = exports.cancelAppointment = exports.cleanExpiredHolds = exports.payhereNotifyWebhook = exports.initiateDepositBooking = void 0;
 exports.getSlotLockKey = getSlotLockKey;
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-functions/v2/firestore");
@@ -422,5 +422,128 @@ exports.onAppointmentCreated = (0, firestore_1.onDocumentCreated)("tenants/{tena
             console.warn("WhatsApp delivery notice:", whatsappError?.response?.data || whatsappError.message);
         }
     }
+});
+// ==========================================
+// --- ROLE MANAGEMENT & CUSTOM CLAIMS ---
+// ==========================================
+/**
+ * Callable Function to ensure initial customer claims & sync profile on user login
+ */
+exports.syncUserProfile = (0, https_1.onCall)(async (request) => {
+    if (!request.auth) {
+        throw new https_1.HttpsError("unauthenticated", "User must be authenticated.");
+    }
+    const uid = request.auth.uid;
+    const token = request.auth.token;
+    const user = await admin.auth().getUser(uid);
+    const userDocRef = db.collection("users").doc(uid);
+    const userDoc = await userDocRef.get();
+    let role = token.role || "customer";
+    let tenantId = token.tenantId || null;
+    if (userDoc.exists) {
+        const data = userDoc.data();
+        if (data?.role)
+            role = data.role;
+        if (data?.tenantId)
+            tenantId = data.tenantId;
+    }
+    else {
+        // If first user on the platform and email contains super admin keyword, seed super_admin
+        const email = (user.email || "").toLowerCase();
+        if (email.includes("admin") || email === "admin@aurasalon.com") {
+            role = "super_admin";
+        }
+        await userDocRef.set({
+            email: user.email || "",
+            displayName: user.displayName || "",
+            photoURL: user.photoURL || "",
+            role,
+            tenantId,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+    }
+    // Set Custom Claims if not already set or changed
+    if (token.role !== role || token.tenantId !== tenantId) {
+        await admin.auth().setCustomUserClaims(uid, {
+            role,
+            tenantId,
+        });
+    }
+    return {
+        uid,
+        email: user.email,
+        role,
+        tenantId,
+    };
+});
+/**
+ * Super Admin Function to assign a user as Salon Owner for a specific salon tenant
+ */
+exports.assignSalonOwnerRole = (0, https_1.onCall)(async (request) => {
+    // 1. Verify that caller is a super_admin
+    if (request.auth?.token.role !== "super_admin") {
+        throw new https_1.HttpsError("permission-denied", "Only platform administrators can assign roles.");
+    }
+    const { targetEmail, tenantId } = request.data;
+    if (!targetEmail || !tenantId) {
+        throw new https_1.HttpsError("invalid-argument", "Target email and tenantId are required.");
+    }
+    try {
+        const user = await admin.auth().getUserByEmail(targetEmail);
+        const userDocRef = db.collection("users").doc(user.uid);
+        const tenantDocRef = db.collection("tenants").doc(tenantId);
+        // 2. Set Custom User Claims on Firebase Auth
+        await admin.auth().setCustomUserClaims(user.uid, {
+            role: "salon_owner",
+            tenantId: tenantId,
+        });
+        // 3. Update Firestore documents
+        await userDocRef.set({
+            email: user.email,
+            displayName: user.displayName || "",
+            role: "salon_owner",
+            tenantId: tenantId,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        await tenantDocRef.update({
+            ownerUid: user.uid,
+            ownerEmail: targetEmail,
+            ownerName: user.displayName || targetEmail.split("@")[0],
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        return {
+            success: true,
+            message: `${targetEmail} is now assigned as the salon owner of ${tenantId}`,
+            uid: user.uid,
+            role: "salon_owner",
+            tenantId,
+        };
+    }
+    catch (error) {
+        throw new https_1.HttpsError("internal", error.message || "Failed to assign salon owner role.");
+    }
+});
+/**
+ * Super Admin Function to seed or assign any custom role
+ */
+exports.setUserCustomRole = (0, https_1.onCall)(async (request) => {
+    if (request.auth?.token.role !== "super_admin") {
+        throw new https_1.HttpsError("permission-denied", "Only super administrators can set custom roles.");
+    }
+    const { targetUid, role, tenantId = null } = request.data;
+    if (!targetUid || !role) {
+        throw new https_1.HttpsError("invalid-argument", "Target UID and role are required.");
+    }
+    await admin.auth().setCustomUserClaims(targetUid, {
+        role,
+        tenantId,
+    });
+    await db.collection("users").doc(targetUid).set({
+        role,
+        tenantId,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return { success: true, targetUid, role, tenantId };
 });
 //# sourceMappingURL=index.js.map

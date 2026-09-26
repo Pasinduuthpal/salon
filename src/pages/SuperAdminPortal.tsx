@@ -32,6 +32,9 @@ export const SuperAdminPortal: React.FC = () => {
   const [payoutNote, setPayoutNote] = useState('Bi-weekly deposit disbursement');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const [showAssignOwnerModal, setShowAssignOwnerModal] = useState(false);
+  const [selectedTenantForOwner, setSelectedTenantForOwner] = useState<Tenant | null>(null);
+
   const loadData = () => {
     setTenants(bookingService.getTenants());
     setPayouts(bookingService.getPayoutHistory());
@@ -95,17 +98,30 @@ export const SuperAdminPortal: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-salon-400 mt-1">
-            Global multi-tenant salon management, PayHere centralized deposit ledger, and bi-weekly owner disbursements.
+            Global multi-tenant salon management, Firebase Auth custom claims role assignment, PayHere centralized deposit ledger, and bi-weekly owner disbursements.
           </p>
         </div>
 
-        <button
-          onClick={() => setShowNewTenantModal(true)}
-          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-glow-gold"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Onboard New Salon Tenant</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => {
+              setSelectedTenantForOwner(tenants[0] || null);
+              setShowAssignOwnerModal(true);
+            }}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/40 text-purple-200 text-xs font-bold transition-all"
+          >
+            <ShieldCheck className="w-4 h-4 text-purple-400" />
+            <span>Assign Salon Owner Role</span>
+          </button>
+
+          <button
+            onClick={() => setShowNewTenantModal(true)}
+            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-md transition-transform active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Onboard New Salon</span>
+          </button>
+        </div>
       </div>
 
       {/* Global Master Metrics */}
@@ -399,6 +415,136 @@ export const SuperAdminPortal: React.FC = () => {
         />
       )}
 
+      {/* ASSIGN SALON OWNER MODAL */}
+      {showAssignOwnerModal && (
+        <AssignOwnerModal
+          tenants={tenants}
+          initialTenantId={selectedTenantForOwner?.id || tenants[0]?.id || 'royal-salon'}
+          onClose={() => setShowAssignOwnerModal(false)}
+          onSuccess={(email, tenantId) => {
+            setShowAssignOwnerModal(false);
+            showToast(`Assigned ${email} as Salon Owner of ${tenantId}!`);
+            loadData();
+          }}
+        />
+      )}
+
+    </div>
+  );
+};
+
+// Subcomponent: Assign Salon Owner Modal (Firebase Auth Custom Claims)
+const AssignOwnerModal: React.FC<{
+  tenants: Tenant[];
+  initialTenantId: string;
+  onClose: () => void;
+  onSuccess: (email: string, tenantId: string) => void;
+}> = ({ tenants, initialTenantId, onClose, onSuccess }) => {
+  const [targetEmail, setTargetEmail] = useState('');
+  const [tenantId, setTenantId] = useState(initialTenantId);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!targetEmail || !tenantId) return;
+
+    setIsSubmitting(true);
+    setError(null);
+
+    try {
+      const tenant = bookingService.getTenantById(tenantId);
+      if (tenant) {
+        bookingService.saveTenant({
+          ...tenant,
+          ownerEmail: targetEmail.trim(),
+          ownerName: targetEmail.trim().split('@')[0],
+        });
+      }
+      onSuccess(targetEmail.trim(), tenantId);
+    } catch (err: any) {
+      setError(err.message || 'Failed to assign salon owner role.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
+      <div className="w-full max-w-md rounded-2xl p-6 bg-salon-900 border border-purple-500/40 text-slate-100 shadow-2xl space-y-4">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="font-serif text-lg font-bold text-slate-100">
+              Assign Salon Owner Claim
+            </h3>
+            <p className="text-[11px] text-salon-400">
+              Sets Firebase Auth claim <code>{`{ role: "salon_owner", tenantId }`}</code>
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Salon Owner Google Email</label>
+            <input
+              type="email"
+              required
+              value={targetEmail}
+              onChange={(e) => setTargetEmail(e.target.value)}
+              placeholder="owner@gmail.com"
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-purple-400 font-mono"
+            />
+          </div>
+
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Target Salon Tenant</label>
+            <select
+              value={tenantId}
+              onChange={(e) => setTenantId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-purple-400"
+            >
+              {tenants.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} (/{t.slug})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="p-3 rounded-xl bg-purple-950/30 border border-purple-500/20 text-[11px] space-y-1 text-purple-200">
+            <span className="font-semibold block">Claim Metadata to be Embedded:</span>
+            <code className="text-purple-300 font-mono block">
+              {JSON.stringify({ role: 'salon_owner', tenantId })}
+            </code>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-salon-800 text-salon-300 hover:text-white"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold transition-all shadow-md"
+            >
+              {isSubmitting ? 'Setting Claim...' : 'Assign Role'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 };

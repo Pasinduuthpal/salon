@@ -2,22 +2,31 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Helper functions reading directly from Auth Token Custom Claims (0 extra latency/read cost)
     function isSuperAdmin() {
       return request.auth != null && request.auth.token.role == 'super_admin';
     }
 
     function isSalonOwner(tenantId) {
       return request.auth != null && (
-        request.auth.token.role == 'super_admin' ||
-        get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid == request.auth.uid
+        isSuperAdmin() ||
+        (request.auth.token.role == 'salon_owner' && request.auth.token.tenantId == tenantId)
       );
     }
 
-    // Multi-tenant isolation
+    // Platform user directory
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isSuperAdmin());
+      allow write: if isSuperAdmin();
+    }
+
+    // Tenant configuration and subcollections
     match /tenants/{tenantId} {
+      // Anyone can read salon public details (business hours, address, deposit policy)
       allow read: if true;
       allow write: if isSuperAdmin();
 
+      // Salon Services & Staff Catalog
       match /services/{serviceId} {
         allow read: if true;
         allow write: if isSalonOwner(tenantId);
@@ -28,14 +37,18 @@ service cloud.firestore {
         allow write: if isSalonOwner(tenantId);
       }
 
+      // Slot Locks (Cloud Functions handle temporal availability locks)
       match /slot_locks/{lockId} {
         allow read: if true;
-        allow write: if false; // Cloud Functions manage all slot locks
+        allow write: if false;
       }
 
+      // Appointment records
       match /appointments/{appointmentId} {
+        // Salon owners can inspect and manage all appointments in their assigned salon
         allow read, update, delete: if isSalonOwner(tenantId);
-        allow create: if false; // All reservations flow through Cloud Function initiateDepositBooking
+        // Direct client creation forbidden; must flow via PayHere/Function booking endpoint
+        allow create: if false;
       }
     }
 
@@ -58,10 +71,6 @@ service cloud.firestore {
     match /appointments/{appointmentId} {
       allow read, update, delete: if isSuperAdmin();
       allow create: if false;
-    }
-
-    match /admins/{adminId} {
-      allow read, write: if request.auth != null && request.auth.uid == adminId;
     }
   }
 }
