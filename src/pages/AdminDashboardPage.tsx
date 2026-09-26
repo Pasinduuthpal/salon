@@ -5,7 +5,9 @@ import {
   StaffMember, 
   SlotLock, 
   AppointmentStatus,
-  ServiceCategory 
+  ServiceCategory,
+  Tenant,
+  PlatformPayoutRecord
 } from '../types';
 import { bookingService } from '../services/bookingService';
 import { isFirebaseConfigured } from '../firebase/config';
@@ -31,24 +33,40 @@ import {
   Edit3, 
   Trash2, 
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  Store,
+  CreditCard,
+  Building,
+  ArrowUpRight,
+  Wallet,
+  Receipt,
+  CheckCircle
 } from 'lucide-react';
 import { format, isSameDay } from 'date-fns';
 
 export const AdminDashboardPage: React.FC = () => {
   // Navigation tabs in Admin
-  const [activeTab, setActiveTab] = useState<'agenda' | 'services' | 'staff' | 'locks' | 'settings'>('agenda');
+  const [activeTab, setActiveTab] = useState<'agenda' | 'services' | 'staff' | 'payouts' | 'locks' | 'settings'>('agenda');
+
+  // Tenant state
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [activeTenant, setActiveTenant] = useState<Tenant>(bookingService.getActiveTenant());
 
   // Salon Data
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [slotLocks, setSlotLocks] = useState<SlotLock[]>([]);
+  const [payouts, setPayouts] = useState<PlatformPayoutRecord[]>([]);
 
   // Agenda Filter states
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [filterStaffId, setFilterStaffId] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
+
+  // Deposit settings edit
+  const [depositRequired, setDepositRequired] = useState<boolean>(activeTenant.depositRequired ?? true);
+  const [depositAmount, setDepositAmount] = useState<number>(activeTenant.depositAmount ?? 500);
 
   // Modal states
   const [showWalkInModal, setShowWalkInModal] = useState(false);
@@ -58,10 +76,19 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Load state & subscribe
   const loadData = () => {
-    setAppointments(bookingService.getAppointments());
-    setServices(bookingService.getAllServices());
-    setStaff(bookingService.getAllStaff());
-    setSlotLocks(bookingService.getSlotLocks());
+    const allTenants = bookingService.getTenants();
+    setTenants(allTenants);
+
+    const currentT = bookingService.getActiveTenant();
+    setActiveTenant(currentT);
+    setDepositRequired(currentT.depositRequired ?? true);
+    setDepositAmount(currentT.depositAmount ?? 500);
+
+    setAppointments(bookingService.getAppointments(currentT.id));
+    setServices(bookingService.getAllServices(currentT.id));
+    setStaff(bookingService.getAllStaff(currentT.id));
+    setSlotLocks(bookingService.getSlotLocks(currentT.id));
+    setPayouts(bookingService.getPayoutHistory(currentT.id));
   };
 
   useEffect(() => {
@@ -70,9 +97,21 @@ export const AdminDashboardPage: React.FC = () => {
     return () => unsub();
   }, []);
 
+  const handleSwitchTenant = (tenantId: string) => {
+    bookingService.setActiveTenant(tenantId);
+    loadData();
+    showToast(`Switched salon to ${bookingService.getTenantById(tenantId)?.name}`);
+  };
+
   const showToast = (msg: string) => {
     setNotificationToast(msg);
     setTimeout(() => setNotificationToast(null), 3000);
+  };
+
+  const handleSaveDepositSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    bookingService.updateTenantDepositSettings(activeTenant.id, depositRequired, depositAmount);
+    showToast(`Deposit settings updated: ${depositRequired ? `LKR ${depositAmount} Required` : 'Direct Booking (No Deposit)'}`);
   };
 
   // KPI Calculations
@@ -81,10 +120,15 @@ export const AdminDashboardPage: React.FC = () => {
   const todayCompleted = todayAppts.filter((a) => a.status === 'completed');
   const todayRevenue = todayAppts
     .filter((a) => a.status !== 'cancelled')
-    .reduce((acc, curr) => acc + (curr.servicePrice || 0), 0);
+    .reduce((acc, curr) => acc + (curr.servicePrice || curr.totalServicePrice || 0), 0);
   const todayAdvanceCollected = todayAppts
-    .filter((a) => a.status !== 'cancelled' && a.advancePaymentStatus === 'paid')
-    .reduce((acc, curr) => acc + (curr.advanceAmount || 500), 0);
+    .filter((a) => a.status !== 'cancelled' && (a.paymentStatus === 'paid' || a.advancePaymentStatus === 'paid'))
+    .reduce((acc, curr) => acc + (curr.depositAmount || curr.advanceAmount || 0), 0);
+
+  // Total collected deposits across all appointments
+  const totalPlatformDeposits = appointments
+    .filter((a) => a.paymentStatus === 'paid' || a.advancePaymentStatus === 'paid')
+    .reduce((acc, curr) => acc + (curr.depositAmount || curr.advanceAmount || 0), 0);
 
   // Filtered Appointments for Agenda
   const agendaAppts = appointments.filter((appt) => {
@@ -102,36 +146,36 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   // Handle advance status toggle
-  const handleToggleAdvance = (id: string, currentStatus: 'paid' | 'pending' | 'refunded') => {
+  const handleToggleAdvance = (id: string, currentStatus: 'paid' | 'pending' | 'failed' | 'refunded') => {
     const nextStatus = currentStatus === 'paid' ? 'pending' : 'paid';
-    bookingService.updateAdvanceStatus(id, nextStatus);
-    showToast(`Advance payment status changed to ${nextStatus.toUpperCase()}.`);
+    bookingService.updateAdvanceStatus(id, nextStatus as any);
+    showToast(`Payment status changed to ${nextStatus.toUpperCase()}.`);
   };
 
   // Handle slot lock unlock
   const handleForceReleaseLock = async (apptId: string) => {
-    await bookingService.cancelAppointment(apptId, 'Admin force released lock');
+    await bookingService.cancelAppointment(apptId, 'Admin force released lock', activeTenant.id);
     showToast('Slot lock released and appointment marked cancelled.');
   };
 
   // Test Web Push / Alert trigger
   const handleTriggerTestPush = () => {
     if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification('✦ AURA VIP Alert', {
-        body: 'New booking confirmed with 500 LKR advance received!',
+      new Notification(`✦ ${activeTenant.name} Alert`, {
+        body: 'New booking confirmed with 500 LKR advance received via PayHere!',
         icon: '/favicon.ico',
       });
     } else if ('Notification' in window) {
       Notification.requestPermission().then((permission) => {
         if (permission === 'granted') {
-          new Notification('✦ AURA VIP Alert', {
+          new Notification(`✦ ${activeTenant.name} Alert`, {
             body: 'FCM push notifications enabled successfully!',
             icon: '/favicon.ico',
           });
         }
       });
     }
-    showToast('FCM push notification alert dispatched to admin device.');
+    showToast('FCM push notification alert dispatched to salon owner device.');
   };
 
   return (
@@ -145,12 +189,55 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
+      {/* Top Multi-Tenant Salon Selector & Switcher */}
+      <div className="glass-panel rounded-2xl p-4 border border-gold-500/30 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-salon-950 via-salon-900 to-salon-950">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300">
+            <Building className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-salon-400 font-semibold uppercase tracking-wider">Active Salon Tenant:</span>
+              <span className="text-[11px] font-mono bg-salon-800 px-2 py-0.5 rounded text-gold-300 border border-salon-700">
+                tenants/{activeTenant.id}
+              </span>
+            </div>
+            <h2 className="text-lg font-bold text-slate-100 font-serif">{activeTenant.name}</h2>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <label className="text-xs text-salon-400 font-semibold">Switch Tenant:</label>
+          <select
+            value={activeTenant.id}
+            onChange={(e) => handleSwitchTenant(e.target.value)}
+            className="px-3 py-1.5 rounded-xl bg-salon-900 border border-gold-500/40 text-xs text-gold-300 font-semibold focus:outline-none focus:border-gold-400"
+          >
+            {tenants.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({t.slug})
+              </option>
+            ))}
+          </select>
+
+          <a
+            href={`/book/${activeTenant.slug}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gold-500/15 text-gold-300 border border-gold-500/40 hover:bg-gold-500/25 text-xs font-semibold"
+          >
+            <span>Live Booking Page</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </div>
+
       {/* Top Banner & Mode Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-salon-800 pb-6">
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-serif text-3xl font-bold text-slate-100">
-              Salon Operator Console
+              Salon Owner Dashboard
             </h1>
             <span className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -161,7 +248,7 @@ export const AdminDashboardPage: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-salon-400 mt-1">
-            Real-time schedule synchronization, 500 LKR advance deposit tracking, and automated WhatsApp concierge.
+            Real-time schedule synchronization, PayHere upfront 500 LKR deposit ledger, and automated WhatsApp concierge.
           </p>
         </div>
 
@@ -172,7 +259,7 @@ export const AdminDashboardPage: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-salon-900 hover:bg-salon-800 text-gold-300 border border-gold-500/30 text-xs font-semibold transition-colors"
           >
             <Bell className="w-3.5 h-3.5 text-gold-400" />
-            <span>Test FCM Alert</span>
+            <span>Test Push Alert</span>
           </button>
 
           <button
@@ -205,13 +292,13 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
           <div>
             <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
-              Advance Deposits Collected
+              Today's Deposits Collected
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-serif text-2xl sm:text-3xl font-bold text-emerald-400">
                 LKR {todayAdvanceCollected.toLocaleString()}
               </span>
-              <span className="text-xs text-salon-500">today</span>
+              <span className="text-xs text-salon-500">PayHere</span>
             </div>
           </div>
           <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
@@ -222,16 +309,16 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
           <div>
             <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
-              Est. Total Revenue
+              Platform Balance Owed
             </span>
             <div className="flex items-baseline gap-2 mt-1">
               <span className="font-serif text-2xl sm:text-3xl font-bold gold-gradient-text">
-                LKR {todayRevenue.toLocaleString()}
+                LKR {(activeTenant.balanceOwed || 0).toLocaleString()}
               </span>
             </div>
           </div>
           <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-400">
-            <TrendingUp className="w-6 h-6" />
+            <Wallet className="w-6 h-6" />
           </div>
         </div>
 
@@ -255,10 +342,11 @@ export const AdminDashboardPage: React.FC = () => {
       <div className="flex items-center gap-2 border-b border-salon-800 overflow-x-auto pb-2 scrollbar-none">
         {[
           { key: 'agenda', label: 'Schedule Agenda', icon: Calendar },
+          { key: 'payouts', label: 'Platform Earnings & Ledger', icon: Receipt },
           { key: 'services', label: 'Services Catalog', icon: Scissors },
           { key: 'staff', label: 'Stylists & Hours', icon: Users },
           { key: 'locks', label: 'Slot Locks & Concurrency', icon: Lock },
-          { key: 'settings', label: 'WhatsApp & Webhooks', icon: MessageCircle },
+          { key: 'settings', label: 'Deposit & WhatsApp Config', icon: Sliders },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -352,10 +440,12 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="space-y-3">
               {agendaAppts.map((appt) => {
                 const startTime = new Date(appt.startTime);
-                const endTime = new Date(appt.endTime);
-                const isPaid = appt.advancePaymentStatus === 'paid';
-                const advanceAmt = appt.advanceAmount || 500;
-                const remainingBal = appt.remainingBalance !== undefined ? appt.remainingBalance : Math.max(0, (appt.servicePrice || 0) - advanceAmt);
+                const isPaid = appt.paymentStatus === 'paid' || appt.advancePaymentStatus === 'paid';
+                const totalServicePrice = appt.totalServicePrice || appt.servicePrice || 0;
+                const depositCollected = (isPaid ? (appt.depositAmount ?? appt.advanceAmount ?? 0) : 0);
+                const balanceDueAtCounter = appt.remainingBalance !== undefined 
+                  ? appt.remainingBalance 
+                  : Math.max(0, totalServicePrice - (isPaid ? (appt.depositAmount || appt.advanceAmount || 0) : 0));
 
                 const whatsAppLink = bookingService.buildWhatsAppChatLink(appt.customerPhone, {
                   customerName: appt.customerName,
@@ -363,10 +453,11 @@ export const AdminDashboardPage: React.FC = () => {
                   staffName: appt.staffName,
                   startTimeIso: appt.startTime,
                   confirmationId: appt.id,
-                  servicePrice: appt.servicePrice,
-                  advanceAmount: advanceAmt,
-                  remainingBalance: remainingBal,
-                  transactionId: appt.advanceTransactionId,
+                  servicePrice: totalServicePrice,
+                  depositAmount: appt.depositAmount || appt.advanceAmount || 0,
+                  remainingBalance: balanceDueAtCounter,
+                  transactionId: appt.payherePaymentId || appt.advanceTransactionId,
+                  tenantName: activeTenant.name,
                 });
 
                 return (
@@ -387,7 +478,7 @@ export const AdminDashboardPage: React.FC = () => {
                           </span>
                         </div>
 
-                        <div>
+                        <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <h3 className="font-serif text-base font-bold text-slate-100">
                               {appt.customerName}
@@ -410,31 +501,36 @@ export const AdminDashboardPage: React.FC = () => {
                             </span>
                           </div>
 
-                          <p className="text-xs text-gold-300/90 font-medium mt-0.5">
+                          <p className="text-xs text-gold-300/90 font-medium">
                             {appt.serviceName} • <span className="text-salon-400">with {appt.staffName}</span>
                           </p>
 
-                          {/* Advance Deposit & Balance Indicators */}
-                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                            <button
-                              onClick={() => handleToggleAdvance(appt.id, appt.advancePaymentStatus || 'paid')}
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors flex items-center gap-1 ${
-                                isPaid
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
-                              }`}
-                              title="Click to toggle advance payment status"
-                            >
-                              <span>Advance: LKR {advanceAmt} ({isPaid ? 'Paid' : 'Pending'})</span>
-                            </button>
-
-                            <span className="text-[11px] text-salon-400">
-                              Balance Due: <strong className="text-slate-200">LKR {remainingBal.toLocaleString()}</strong>
+                          {/* 1. Total Service Price | 2. Advance Deposit Collected | 3. Balance to Collect at Counter */}
+                          <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs">
+                            <span className="px-2.5 py-1 rounded-lg bg-salon-900 border border-salon-750 text-salon-300 font-medium">
+                              Total Price: <strong className="text-slate-100">LKR {totalServicePrice.toLocaleString()}</strong>
                             </span>
 
-                            {appt.advanceTransactionId && (
+                            <button
+                              onClick={() => handleToggleAdvance(appt.id, appt.paymentStatus || appt.advancePaymentStatus || 'paid')}
+                              className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors ${
+                                isPaid
+                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                              }`}
+                              title="Click to toggle deposit payment status"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>Advance Deposit: <strong>LKR {appt.depositAmount || appt.advanceAmount || 0}</strong> ({isPaid ? 'Paid via PayHere' : 'Pending'})</span>
+                            </button>
+
+                            <span className="px-2.5 py-1 rounded-lg bg-gold-500/10 border border-gold-500/30 text-gold-300 font-medium">
+                              Balance at Counter: <strong className="text-white">LKR {balanceDueAtCounter.toLocaleString()}</strong>
+                            </span>
+
+                            {(appt.payherePaymentId || appt.advanceTransactionId) && (
                               <span className="text-[10px] font-mono text-salon-500">
-                                ({appt.advanceTransactionId})
+                                Ref: {appt.payherePaymentId || appt.advanceTransactionId}
                               </span>
                             )}
                           </div>
@@ -447,36 +543,25 @@ export const AdminDashboardPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Right: Price & Contact Actions */}
-                      <div className="flex items-center gap-3">
-                        <div className="text-right">
-                          <span className="font-serif text-lg font-bold gold-gradient-text block">
-                            LKR {appt.servicePrice.toLocaleString()}
-                          </span>
-                          <span className="text-[10px] text-emerald-400 font-semibold block">
-                            -500 advance
-                          </span>
-                        </div>
+                      {/* Right: Actions */}
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={whatsAppLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition-colors"
+                          title="Chat with Customer on WhatsApp"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                        </a>
 
-                        <div className="flex items-center gap-1.5">
-                          <a
-                            href={whatsAppLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition-colors"
-                            title="Chat with Customer on WhatsApp"
-                          >
-                            <MessageCircle className="w-4 h-4" />
-                          </a>
-
-                          <a
-                            href={`tel:${appt.customerPhone}`}
-                            className="p-2 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 border border-salon-700 transition-colors"
-                            title="Call Customer"
-                          >
-                            <Phone className="w-4 h-4" />
-                          </a>
-                        </div>
+                        <a
+                          href={`tel:${appt.customerPhone}`}
+                          className="p-2 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 border border-salon-700 transition-colors"
+                          title="Call Customer"
+                        >
+                          <Phone className="w-4 h-4" />
+                        </a>
                       </div>
 
                     </div>
@@ -484,7 +569,7 @@ export const AdminDashboardPage: React.FC = () => {
                     {/* Quick Modifier Action Toolbar */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-salon-800/80 text-xs">
                       <span className="text-[10px] font-mono text-salon-500">
-                        Lock ID: {appt.lockDocumentId || appt.id}
+                        Hold Ref: {appt.payhereOrderId || appt.lockDocumentId || appt.id}
                       </span>
 
                       <div className="flex items-center gap-2">
@@ -523,7 +608,113 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: SERVICES CATALOG */}
+      {/* TAB 2: PLATFORM EARNINGS / PAYOUTS LEDGER */}
+      {activeTab === 'payouts' && (
+        <div className="space-y-6">
+          {/* Main Earnings & Balance Ledger Card */}
+          <div className="glass-panel rounded-2xl p-6 border border-gold-500/30 space-y-4 bg-gradient-to-br from-salon-900 via-salon-950 to-salon-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-salon-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300">
+                  <Wallet className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="font-serif text-xl font-bold text-slate-100">
+                    Platform Earnings & Payout Ledger
+                  </h2>
+                  <p className="text-xs text-salon-400">
+                    Tracks collected PayHere customer deposits credited to {activeTenant.name}, subscription offsets, and bi-weekly bank disbursements.
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-right">
+                <span className="text-xs text-salon-400 uppercase tracking-wider block font-semibold">
+                  Accumulated Payout Balance Owed:
+                </span>
+                <span className="font-serif text-3xl font-bold gold-gradient-text">
+                  LKR {(activeTenant.balanceOwed || 0).toLocaleString()}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+              <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
+                <span className="text-xs text-salon-400 font-semibold">Total Deposits Processed</span>
+                <div className="font-serif text-2xl font-bold text-emerald-400">
+                  LKR {totalPlatformDeposits.toLocaleString()}
+                </div>
+                <p className="text-[11px] text-salon-500">Collected online via PayHere Sri Lanka</p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
+                <span className="text-xs text-salon-400 font-semibold">Payout Schedule</span>
+                <div className="font-serif text-base font-bold text-slate-200">
+                  Bi-Weekly (1st & 15th)
+                </div>
+                <p className="text-[11px] text-salon-500">Direct Bank Transfer (SLIPS/CEFT)</p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
+                <span className="text-xs text-salon-400 font-semibold">Settlement Bank Account</span>
+                <div className="font-serif text-sm font-bold text-gold-300">
+                  Commercial Bank • Acct #8849201140
+                </div>
+                <p className="text-[11px] text-salon-500">Beneficiary: {activeTenant.name}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Payout Disbursements History Table */}
+          <div className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-4">
+            <h3 className="font-serif text-base font-bold text-slate-100 flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-gold-400" />
+              <span>Disbursement & Remittance History</span>
+            </h3>
+
+            {payouts.length === 0 ? (
+              <div className="p-8 text-center text-salon-400 text-xs">
+                No past payout records found for this salon tenant.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-salon-800 text-salon-400 uppercase tracking-wider">
+                      <th className="py-2.5 px-3">Payout ID</th>
+                      <th className="py-2.5 px-3">Date Disbursed</th>
+                      <th className="py-2.5 px-3">Note / Memo</th>
+                      <th className="py-2.5 px-3">Status</th>
+                      <th className="py-2.5 px-3 text-right">Amount (LKR)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-salon-850">
+                    {payouts.map((p) => (
+                      <tr key={p.id} className="hover:bg-salon-900/50">
+                        <td className="py-3 px-3 font-mono text-gold-300">{p.id}</td>
+                        <td className="py-3 px-3 text-slate-300">
+                          {p.processedAt ? format(new Date(p.processedAt), 'MMM d, yyyy') : 'Pending'}
+                        </td>
+                        <td className="py-3 px-3 text-salon-300">{p.note}</td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                            {p.status.toUpperCase()}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-serif font-bold text-slate-100">
+                          LKR {p.amount.toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: SERVICES CATALOG */}
       {activeTab === 'services' && (
         <div className="space-y-6">
           <div className="flex items-center justify-between">
@@ -537,9 +728,10 @@ export const AdminDashboardPage: React.FC = () => {
                   name: '',
                   category: 'hair',
                   durationMinutes: 45,
-                  price: 50,
+                  price: 2500,
                   description: '',
                   isActive: true,
+                  tenantId: activeTenant.id,
                 });
                 setShowServiceModal(true);
               }}
@@ -610,11 +802,11 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: STAFF & HOURS */}
+      {/* TAB 4: STAFF & HOURS */}
       {activeTab === 'staff' && (
         <div className="space-y-6">
           <h2 className="font-serif text-xl font-bold text-slate-100">
-            Stylists Roster & Working Shifts ({staff.length})
+            Specialists & Working Shifts ({staff.length})
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -669,29 +861,29 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: SLOT LOCKS & CONCURRENCY */}
+      {/* TAB 5: SLOT LOCKS & CONCURRENCY */}
       {activeTab === 'locks' && (
         <div className="space-y-6">
           <div className="glass-panel rounded-2xl p-6 border border-salon-800 space-y-3">
             <div className="flex items-center gap-2">
               <Lock className="w-5 h-5 text-gold-400" />
               <h2 className="font-serif text-xl font-bold text-slate-100">
-                Deterministic Slot Locks Engine
+                Deterministic Slot Locks Engine (Multi-Tenant Isolated)
               </h2>
             </div>
             <p className="text-xs text-salon-300 leading-relaxed">
               Every appointment reservation derives a deterministic temporal key formatted as{' '}
               <code className="px-2 py-0.5 rounded bg-salon-900 border border-salon-700 text-gold-300 font-mono">
-                lock_[staffId]_[YYYY-MM-DD-HH-mm]
+                tenants/{activeTenant.id}/slot_locks/lock_[staffId]_[YYYY-MM-DD-HH-mm]
               </code>
-              . Transactions verify non-existence before writing, ensuring 100% collision-free scheduling across concurrent web bookings, WhatsApp interactions, and walk-ins.
+              . Transactions verify non-existence before writing, ensuring 100% collision-free scheduling across concurrent web bookings, WhatsApp interactions, and walk-ins. Holds expire in 15 minutes if PayHere payment is not completed.
             </p>
           </div>
 
           <div className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-4">
             <div className="flex items-center justify-between border-b border-salon-800 pb-3">
               <h3 className="text-sm font-bold text-slate-100">
-                Active Slot Locks in Database ({slotLocks.length})
+                Active Slot Locks for {activeTenant.name} ({slotLocks.length})
               </h3>
               <button
                 onClick={() => bookingService.resetToDefaults()}
@@ -739,9 +931,66 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 5: SETTINGS & WEBHOOKS */}
+      {/* TAB 6: SETTINGS & DEPOSIT CONFIGURATION */}
       {activeTab === 'settings' && (
         <div className="space-y-6">
+          {/* Deposit Policy Toggle Card */}
+          <div className="glass-panel rounded-2xl p-6 border border-gold-500/30 space-y-4">
+            <div className="flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-gold-400" />
+              <h2 className="font-serif text-xl font-bold text-slate-100">
+                Deposit & PayHere Payment Settings
+              </h2>
+            </div>
+            <p className="text-xs text-salon-300">
+              Configure whether client bookings for <strong>{activeTenant.name}</strong> require an upfront advance deposit via PayHere, or if direct counter bookings without upfront payment are permitted.
+            </p>
+
+            <form onSubmit={handleSaveDepositSettings} className="space-y-4 pt-2">
+              <div className="flex items-center justify-between p-4 rounded-xl bg-salon-900 border border-salon-800">
+                <div>
+                  <span className="text-sm font-bold text-slate-100 block">Require Upfront Advance Deposit</span>
+                  <span className="text-xs text-salon-400">
+                    When enabled, clients must pay the advance deposit via PayHere to lock their slot.
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={depositRequired}
+                  onChange={(e) => setDepositRequired(e.target.checked)}
+                  className="w-5 h-5 accent-gold-500 rounded cursor-pointer"
+                />
+              </div>
+
+              {depositRequired && (
+                <div className="p-4 rounded-xl bg-salon-900 border border-salon-800 space-y-2">
+                  <label className="text-xs font-semibold text-salon-300 block">
+                    Advance Deposit Amount (LKR)
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="number"
+                      min="100"
+                      step="50"
+                      value={depositAmount}
+                      onChange={(e) => setDepositAmount(Number(e.target.value))}
+                      className="w-48 px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-gold-300 font-bold text-sm focus:outline-none focus:border-gold-400"
+                    />
+                    <span className="text-xs text-salon-400">LKR (Sri Lankan Rupees)</span>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md"
+              >
+                Save Deposit Settings
+              </button>
+            </form>
+          </div>
+
+          {/* Meta WhatsApp Cloud API Settings */}
           <div className="glass-panel rounded-2xl p-6 border border-salon-800 space-y-4">
             <h2 className="font-serif text-xl font-bold text-slate-100 flex items-center gap-2">
               <MessageCircle className="w-5 h-5 text-emerald-400" />
@@ -754,37 +1003,25 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="space-y-3 text-xs pt-2">
               <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
                 <div>
-                  <span className="text-salon-400 block font-semibold">Webhook Endpoint URL:</span>
+                  <span className="text-salon-400 block font-semibold">PayHere Webhook Endpoint URL (notify_url):</span>
                   <code className="text-emerald-400 font-mono text-xs">
-                    https://us-central1-salon-booking-system.cloudfunctions.net/whatsappWebhook
+                    https://us-central1-salon-booking-system.cloudfunctions.net/payhereNotifyWebhook
                   </code>
                 </div>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
-                  Ready (GET / POST)
+                  MD5 Signature Verified
                 </span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
                 <div>
-                  <span className="text-salon-400 block font-semibold">Verification Token (hub.verify_token):</span>
+                  <span className="text-salon-400 block font-semibold">WhatsApp Cloud API Webhook:</span>
                   <code className="text-gold-300 font-mono text-xs">
-                    aura_salon_secure_verify_token_2026
+                    https://us-central1-salon-booking-system.cloudfunctions.net/whatsappWebhook
                   </code>
                 </div>
                 <span className="px-2 py-0.5 rounded-full bg-salon-800 text-salon-300 text-[10px]">
                   Configured
-                </span>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
-                <div>
-                  <span className="text-salon-400 block font-semibold">Meta Message Template:</span>
-                  <code className="text-slate-200 font-mono text-xs">
-                    appointment_confirmation_utility
-                  </code>
-                </div>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
-                  Utility Approved
                 </span>
               </div>
             </div>
@@ -795,6 +1032,7 @@ export const AdminDashboardPage: React.FC = () => {
       {/* WALK-IN QUICK BOOKING MODAL */}
       {showWalkInModal && (
         <WalkInBookingModal
+          tenant={activeTenant}
           services={services.filter((s) => s.isActive)}
           staff={staff.filter((s) => s.isActive)}
           onClose={() => setShowWalkInModal(false)}
@@ -828,11 +1066,12 @@ export const AdminDashboardPage: React.FC = () => {
 
 // Subcomponent: Walk-in Quick Booking Modal
 const WalkInBookingModal: React.FC<{
+  tenant: Tenant;
   services: Service[];
   staff: StaffMember[];
   onClose: () => void;
   onSuccess: () => void;
-}> = ({ services, staff, onClose, onSuccess }) => {
+}> = ({ tenant, services, staff, onClose, onSuccess }) => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [serviceId, setServiceId] = useState(services[0]?.id || '');
@@ -840,6 +1079,10 @@ const WalkInBookingModal: React.FC<{
   const [timeIso, setTimeIso] = useState(new Date().toISOString());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedService = services.find((s) => s.id === serviceId);
+  const totalServicePrice = selectedService?.price || 2500;
+  const depositAmount = tenant.depositAmount ?? 500;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -853,11 +1096,15 @@ const WalkInBookingModal: React.FC<{
       customerName,
       customerPhone,
       channel: 'walk-in',
-      advanceAmount: 500,
+      tenantId: tenant.id,
+      depositAmount: tenant.depositRequired ? depositAmount : 0,
+      advanceAmount: tenant.depositRequired ? depositAmount : 0,
+      totalServicePrice,
+      paymentStatus: 'paid',
       advancePaymentStatus: 'paid',
       advancePaymentMethod: 'cash',
-      remainingBalance: Math.max(0, (services.find((s) => s.id === serviceId)?.price || 0) - 500),
-      notes: 'Reception walk-in appointment (LKR 500 advance recorded)',
+      remainingBalance: Math.max(0, totalServicePrice - (tenant.depositRequired ? depositAmount : 0)),
+      notes: `Reception walk-in appointment (${tenant.depositRequired ? `LKR ${depositAmount} advance recorded` : 'Direct counter booking'})`,
     });
 
     setIsSubmitting(false);
@@ -872,7 +1119,7 @@ const WalkInBookingModal: React.FC<{
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
       <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
         <h3 className="font-serif text-xl font-bold gold-gradient-text">
-          Create Walk-in / Reception Appointment
+          Create Walk-in / Reception Booking ({tenant.name})
         </h3>
 
         {error && (
@@ -923,7 +1170,7 @@ const WalkInBookingModal: React.FC<{
             </div>
 
             <div>
-              <label className="block text-salon-300 font-semibold mb-1">Stylist</label>
+              <label className="block text-salon-300 font-semibold mb-1">Specialist</label>
               <select
                 value={staffId}
                 onChange={(e) => setStaffId(e.target.value)}
@@ -939,8 +1186,10 @@ const WalkInBookingModal: React.FC<{
           </div>
 
           <div className="p-3 rounded-xl bg-salon-950 border border-gold-500/20 text-[11px] flex justify-between items-center text-salon-300">
-            <span>Advance Deposit: <strong className="text-emerald-400">LKR 500</strong></span>
-            <span>Recorded as: <strong>Reception Cash / Card</strong></span>
+            <span>
+              Advance Deposit: <strong className="text-emerald-400">{tenant.depositRequired ? `LKR ${depositAmount}` : 'None (Pay at Counter)'}</strong>
+            </span>
+            <span>Recorded as: <strong>Reception Walk-in</strong></span>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">

@@ -2,39 +2,66 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSystemOwner() {
+    function isSuperAdmin() {
+      return request.auth != null && request.auth.token.role == 'super_admin';
+    }
+
+    function isSalonOwner(tenantId) {
       return request.auth != null && (
-        request.auth.token.role == 'owner' || 
-        request.auth.token.email != null
+        request.auth.token.role == 'super_admin' ||
+        get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerUid == request.auth.uid
       );
     }
 
-    // Service definitions and staff schedules are readable by all; mutations require owner claim
+    // Multi-tenant isolation
+    match /tenants/{tenantId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+
+      match /services/{serviceId} {
+        allow read: if true;
+        allow write: if isSalonOwner(tenantId);
+      }
+
+      match /staff/{staffId} {
+        allow read: if true;
+        allow write: if isSalonOwner(tenantId);
+      }
+
+      match /slot_locks/{lockId} {
+        allow read: if true;
+        allow write: if false; // Cloud Functions manage all slot locks
+      }
+
+      match /appointments/{appointmentId} {
+        allow read, update, delete: if isSalonOwner(tenantId);
+        allow create: if false; // All reservations flow through Cloud Function initiateDepositBooking
+      }
+    }
+
+    // Legacy Single-Salon Fallback Collections
     match /services/{serviceId} {
       allow read: if true;
-      allow write: if isSystemOwner();
+      allow write: if isSuperAdmin();
     }
 
     match /staff/{staffId} {
       allow read: if true;
-      allow write: if isSystemOwner();
+      allow write: if isSuperAdmin();
     }
 
-    // Slot locks are managed exclusively by backend Cloud Functions (or readable by client for availability)
     match /slot_locks/{lockId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // Appointments are protected: direct client writes are forbidden
-    // Only the authenticated salon administrator may read or modify bookings
     match /appointments/{appointmentId} {
-      allow read, update, delete: if isSystemOwner();
-      allow create: if false; 
+      allow read, update, delete: if isSuperAdmin();
+      allow create: if false;
     }
 
     match /admins/{adminId} {
-      allow read, write: if isSystemOwner();
+      allow read, write: if request.auth != null && request.auth.uid == adminId;
     }
   }
 }

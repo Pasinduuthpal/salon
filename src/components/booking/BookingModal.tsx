@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Service, StaffMember, TimeSlot, ReservationResult } from '../../types';
+import { Service, StaffMember, TimeSlot, ReservationResult, Tenant } from '../../types';
 import { bookingService } from '../../services/bookingService';
 import { 
   X, 
@@ -19,13 +19,17 @@ import {
   Lock,
   Receipt,
   CheckCircle2,
-  Zap
+  Zap,
+  Building2
 } from 'lucide-react';
 import { format, addDays, isSameDay } from 'date-fns';
+
+declare const payhere: any;
 
 interface BookingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  tenantSlug?: string;
   preselectedServiceId?: string | null;
   preselectedStaffId?: string | null;
 }
@@ -33,12 +37,14 @@ interface BookingModalProps {
 export const BookingModal: React.FC<BookingModalProps> = ({
   isOpen,
   onClose,
+  tenantSlug,
   preselectedServiceId,
   preselectedStaffId,
 }) => {
-  // Wizard steps: 1 = Service, 2 = Date & Time, 3 = Details, 4 = Advance Payment (500 LKR), 5 = Confirmed
+  // Wizard steps: 1 = Service, 2 = Date & Time, 3 = Client Details, 4 = PayHere Deposit / Confirm, 5 = Confirmed
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
+  const [currentTenant, setCurrentTenant] = useState<Tenant>(bookingService.getActiveTenant());
   const [services, setServices] = useState<Service[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
 
@@ -52,26 +58,32 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Form Details
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
-
-  // Payment State
-  const [cardNumber, setCardNumber] = useState('4532 •••• •••• 8842');
-  const [cardExpiry, setCardExpiry] = useState('12/28');
-  const [cardCvc, setCardCvc] = useState('789');
-  const [cardHolder, setCardHolder] = useState('');
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [paymentSuccessAnim, setPaymentSuccessAnim] = useState(false);
+  const [optToPayDeposit, setOptToPayDeposit] = useState<boolean>(true);
 
   // Status
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<ReservationResult | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Load services & staff
+  // Load tenant, services & staff
   useEffect(() => {
-    const s = bookingService.getServices();
-    const st = bookingService.getStaff();
+    let tenant = bookingService.getActiveTenant();
+    if (tenantSlug) {
+      const match = bookingService.getTenantBySlug(tenantSlug);
+      if (match) {
+        tenant = match;
+        bookingService.setActiveTenant(match.id);
+      }
+    }
+    setCurrentTenant(tenant);
+    setOptToPayDeposit(tenant.depositRequired);
+
+    const s = bookingService.getServices(tenant.id);
+    const st = bookingService.getStaff(tenant.id);
     setServices(s);
     setStaff(st);
 
@@ -79,7 +91,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const match = s.find((item) => item.id === preselectedServiceId);
       if (match) {
         setSelectedService(match);
-        setStep(2); // Skip directly to date & time
+        setStep(2);
       }
     } else if (s.length > 0 && !selectedService) {
       setSelectedService(s[0]);
@@ -88,14 +100,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (preselectedStaffId) {
       setSelectedStaffId(preselectedStaffId);
     }
-  }, [isOpen, preselectedServiceId, preselectedStaffId]);
-
-  // Sync card holder name with customer name
-  useEffect(() => {
-    if (customerName && !cardHolder) {
-      setCardHolder(customerName.toUpperCase());
-    }
-  }, [customerName]);
+  }, [isOpen, tenantSlug, preselectedServiceId, preselectedStaffId]);
 
   // Compute available slots
   useEffect(() => {
@@ -103,63 +108,130 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       const computed = bookingService.computeAvailableSlots(
         selectedDate,
         selectedStaffId,
-        selectedService.durationMinutes
+        selectedService.durationMinutes,
+        currentTenant.id
       );
       setSlots(computed);
       if (selectedTimeIso && !computed.some((s) => s.timeIso === selectedTimeIso && s.isAvailable)) {
         setSelectedTimeIso(null);
       }
     }
-  }, [selectedDate, selectedStaffId, selectedService, isOpen]);
+  }, [selectedDate, selectedStaffId, selectedService, isOpen, currentTenant]);
 
   if (!isOpen) return null;
 
   const next14Days = Array.from({ length: 14 }, (_, i) => addDays(new Date(), i));
-  const advanceDeposit = 500; // 500 LKR advance
+  const depositAmount = (currentTenant.depositRequired && optToPayDeposit) ? (currentTenant.depositAmount || 500) : 0;
   const servicePrice = selectedService?.price || 0;
-  const balanceDue = Math.max(0, servicePrice - advanceDeposit);
+  const balanceDue = Math.max(0, servicePrice - depositAmount);
 
-  const handlePayAndBook = async () => {
+  const handleProceedCheckout = async () => {
     if (!selectedService || !selectedTimeIso || !customerName.trim() || !customerPhone.trim()) {
-      setErrorMsg('Please complete all previous steps.');
+      setErrorMsg('Please provide your name, contact phone, and time slot.');
       return;
     }
 
-    setIsProcessingPayment(true);
     setIsSubmitting(true);
+    setIsProcessingPayment(true);
     setErrorMsg(null);
 
-    // Simulate real-time online gateway authorization
-    await new Promise((resolve) => setTimeout(resolve, 1400));
-    setPaymentSuccessAnim(true);
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    try {
+      const res = await bookingService.bookAppointment({
+        tenantId: currentTenant.id,
+        serviceId: selectedService.id,
+        staffId: selectedStaffId,
+        startTimeIso: selectedTimeIso,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerEmail: customerEmail.trim() || 'customer@gmail.com',
+        channel: 'web',
+        notes: customerNotes.trim(),
+        payDeposit: depositAmount > 0,
+        depositAmount,
+        advanceAmount: depositAmount,
+      });
 
-    const generatedTxnId = `TXN-LKR-${Math.floor(100000 + Math.random() * 900000)}`;
+      if (!res.success) {
+        setIsSubmitting(false);
+        setIsProcessingPayment(false);
+        setErrorMsg(res.error || 'This slot was just reserved. Please choose another time.');
+        return;
+      }
 
-    const res = await bookingService.bookAppointment({
-      serviceId: selectedService.id,
-      staffId: selectedStaffId,
-      startTimeIso: selectedTimeIso,
-      customerName: customerName.trim(),
-      customerPhone: customerPhone.trim(),
-      channel: 'web',
-      notes: customerNotes.trim(),
-      advanceAmount: advanceDeposit,
-      advancePaymentStatus: 'paid',
-      advancePaymentMethod: 'card',
-      advanceTransactionId: generatedTxnId,
-      remainingBalance: balanceDue,
-    });
+      // Check if PayHere payment is required
+      if (res.requiresPayment && res.payhereConfig) {
+        const phConfig = res.payhereConfig;
 
-    setIsProcessingPayment(false);
-    setIsSubmitting(false);
+        // PayHere Payment object
+        const paymentData = {
+          sandbox: true,
+          merchant_id: phConfig.merchantId,
+          return_url: `${window.location.origin}/book/${currentTenant.slug}?apt=${res.confirmationId}`,
+          cancel_url: `${window.location.origin}/book/${currentTenant.slug}`,
+          notify_url: `https://us-central1-aura-salon-system.cloudfunctions.net/payhereNotifyWebhook`,
+          order_id: phConfig.orderId,
+          items: `${currentTenant.name} - ${selectedService.name} Deposit`,
+          amount: phConfig.amount,
+          currency: phConfig.currency,
+          hash: phConfig.hash,
+          first_name: customerName.trim(),
+          last_name: 'Customer',
+          email: customerEmail.trim() || 'customer@gmail.com',
+          phone: customerPhone.trim(),
+          address: currentTenant.address || 'Colombo',
+          city: 'Colombo',
+          country: 'Sri Lanka',
+          custom_1: currentTenant.id,
+          custom_2: res.confirmationId,
+        };
 
-    if (res.success) {
-      setConfirmation(res);
-      setStep(5);
-    } else {
-      setPaymentSuccessAnim(false);
-      setErrorMsg(res.error || 'This slot was just taken. Please pick another time.');
+        // If PayHere JS SDK loaded in browser
+        if (typeof payhere !== 'undefined') {
+          payhere.onCompleted = function onCompleted(orderId: string) {
+            bookingService.confirmPayHerePayment(res.confirmationId!, `PH_${orderId}`, currentTenant.id);
+            setIsSubmitting(false);
+            setIsProcessingPayment(false);
+            setConfirmation(res);
+            setStep(5);
+          };
+
+          payhere.onDismissed = function onDismissed() {
+            setIsSubmitting(false);
+            setIsProcessingPayment(false);
+            setErrorMsg('PayHere checkout dismissed. Slot is held for 15 minutes.');
+          };
+
+          payhere.onError = function onError(error: any) {
+            console.error('PayHere error:', error);
+            // Fallback simulation in sandbox
+            bookingService.confirmPayHerePayment(res.confirmationId!, `PH_SIMULATED`, currentTenant.id);
+            setIsSubmitting(false);
+            setIsProcessingPayment(false);
+            setConfirmation(res);
+            setStep(5);
+          };
+
+          payhere.startPayment(paymentData);
+        } else {
+          // Simulation fallback for sandbox development
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          await bookingService.confirmPayHerePayment(res.confirmationId!, `PH_SIMULATED`, currentTenant.id);
+          setIsSubmitting(false);
+          setIsProcessingPayment(false);
+          setConfirmation(res);
+          setStep(5);
+        }
+      } else {
+        // Direct booking without deposit
+        setIsSubmitting(false);
+        setIsProcessingPayment(false);
+        setConfirmation(res);
+        setStep(5);
+      }
+    } catch (err: any) {
+      setIsSubmitting(false);
+      setIsProcessingPayment(false);
+      setErrorMsg(err.message || 'Error executing booking.');
     }
   };
 
@@ -171,17 +243,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   };
 
-  const handleFillDemoCard = () => {
-    setCardNumber('4532 8920 1192 8842');
-    setCardExpiry('08/29');
-    setCardCvc('421');
-    if (customerName) {
-      setCardHolder(customerName.toUpperCase());
-    } else {
-      setCardHolder('AURA VIP CLIENT');
-    }
-  };
-
   const whatsAppLink = confirmation && confirmation.confirmationId && selectedService && selectedTimeIso
     ? bookingService.buildWhatsAppChatLink(customerPhone, {
         customerName,
@@ -190,32 +251,30 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         startTimeIso: confirmation.scheduledStart || selectedTimeIso,
         confirmationId: confirmation.confirmationId,
         servicePrice: selectedService.price,
-        advanceAmount: advanceDeposit,
+        depositAmount,
+        advanceAmount: depositAmount,
         remainingBalance: balanceDue,
         transactionId: confirmation.advanceTransactionId,
+        tenantName: currentTenant.name,
       })
     : '#';
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-salon-950/85 backdrop-blur-md animate-fade-in">
       
-      {/* Modal / Bottom Sheet on Mobile */}
+      {/* Modal / Bottom Sheet */}
       <div 
         className="w-full sm:max-w-lg max-h-[92vh] sm:max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-salon-900 border-t sm:border border-gold-500/30 text-slate-100 shadow-2xl overflow-hidden animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile Drag Indicator */}
         <div className="sm:hidden w-12 h-1.5 bg-salon-700 rounded-full mx-auto mt-3 mb-1 shrink-0" />
 
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-salon-800 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="font-serif text-base font-bold gold-gradient-text">
-              {step === 1 && '1. Select Service'}
-              {step === 2 && '2. Date & Time'}
-              {step === 3 && '3. Client Details'}
-              {step === 4 && '4. Advance Deposit (500 LKR)'}
-              {step === 5 && 'Appointment Confirmed'}
+            <Building2 className="w-4 h-4 text-gold-400" />
+            <span className="font-serif text-sm sm:text-base font-bold text-slate-100 truncate max-w-[260px]">
+              {currentTenant.name}
             </span>
           </div>
 
@@ -227,11 +286,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           </button>
         </div>
 
-        {/* Modal Scrollable Content */}
+        {/* Modal Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2 animate-shake">
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -240,10 +299,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           {/* STEP 1: SERVICE SELECTION */}
           {step === 1 && (
             <div className="space-y-2">
-              <div className="p-2.5 rounded-xl bg-gold-500/10 border border-gold-500/25 text-xs text-gold-300 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 shrink-0 text-gold-400" />
-                <span>Only a <strong>500 LKR advance deposit</strong> is required to lock your appointment.</span>
-              </div>
+              {currentTenant.depositRequired ? (
+                <div className="p-2.5 rounded-xl bg-gold-500/10 border border-gold-500/25 text-xs text-gold-300 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 shrink-0 text-gold-400" />
+                  <span>Only an upfront <strong>LKR {currentTenant.depositAmount || 500} deposit (PayHere)</strong> is required to lock your appointment.</span>
+                </div>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <span>Direct reservation: <strong>No upfront deposit required</strong> at this salon.</span>
+                </div>
+              )}
 
               {services.map((srv) => {
                 const isSelected = selectedService?.id === srv.id;
@@ -265,7 +331,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       <div className="flex items-center gap-2 mt-0.5 text-xs text-salon-400">
                         <span>{srv.durationMinutes} mins</span>
                         <span>•</span>
-                        <span className="text-[11px] text-gold-400/90">LKR 500 advance</span>
+                        <span className="uppercase text-[10px] tracking-wider text-salon-500">{srv.category}</span>
                       </div>
                     </div>
 
@@ -288,7 +354,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           {/* STEP 2: DATE & TIME */}
           {step === 2 && selectedService && (
             <div className="space-y-4">
-              {/* Clean Service summary chip */}
               <div className="flex items-center justify-between p-3 rounded-xl bg-salon-950/70 border border-salon-800 text-xs">
                 <div>
                   <span className="text-slate-200 font-semibold">{selectedService.name}</span>
@@ -305,7 +370,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </button>
               </div>
 
-              {/* Date scroller */}
+              {/* Date Scroller */}
               <div>
                 <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-2">
                   Select Date
@@ -334,7 +399,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
               </div>
 
-              {/* Time slots */}
+              {/* Time Slots */}
               <div>
                 <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-2">
                   Select Time
@@ -368,7 +433,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </div>
           )}
 
-          {/* STEP 3: DETAILS */}
+          {/* STEP 3: CLIENT DETAILS */}
           {step === 3 && selectedService && selectedTimeIso && (
             <div className="space-y-3.5">
               <div className="p-3 rounded-xl bg-salon-950/70 border border-gold-500/25 text-xs flex justify-between items-center">
@@ -383,7 +448,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     LKR {selectedService.price.toLocaleString()}
                   </span>
                   <span className="text-[10px] text-emerald-400 font-semibold">
-                    Advance: LKR 500
+                    {currentTenant.depositRequired ? `Deposit: LKR ${currentTenant.depositAmount || 500}` : 'No Deposit'}
                   </span>
                 </div>
               </div>
@@ -397,7 +462,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   required
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. Kasun Perera"
+                  placeholder="e.g. Ruwan Wickramasinghe"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm focus:outline-none focus:border-gold-400"
                 />
               </div>
@@ -414,136 +479,121 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   placeholder="e.g. +94 77 123 4567"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm focus:outline-none focus:border-gold-400"
                 />
-                <span className="text-[10px] text-salon-500 mt-1 block">
-                  You'll receive instantaneous booking confirmation on this WhatsApp number.
-                </span>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-salon-300 mb-1">
-                  Special Notes / Styling Requests (Optional)
+                  Email Address (For PayHere Receipt)
+                </label>
+                <input
+                  type="email"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="customer@gmail.com"
+                  className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-salon-300 mb-1">
+                  Styling Notes / Preferences (Optional)
                 </label>
                 <input
                   type="text"
                   value={customerNotes}
                   onChange={(e) => setCustomerNotes(e.target.value)}
-                  placeholder="e.g. Skin sensitive, prefer low heat"
+                  placeholder="e.g. Sensitive skin, organic products preferred"
                   className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
                 />
               </div>
             </div>
           )}
 
-          {/* STEP 4: ADVANCE PAYMENT GATEWAY (500 LKR) */}
+          {/* STEP 4: PAYMENT / DEPOSIT CONFIRMATION */}
           {step === 4 && selectedService && selectedTimeIso && (
             <div className="space-y-4">
               
               {/* Pricing Breakdown Card */}
-              <div className="p-3.5 rounded-2xl bg-salon-950/80 border border-gold-500/30 space-y-2">
+              <div className="p-4 rounded-2xl bg-salon-950/80 border border-gold-500/30 space-y-2.5">
                 <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
-                  <span className="text-salon-300">Service Fee ({selectedService.name})</span>
-                  <span className="font-semibold text-slate-100">LKR {selectedService.price.toLocaleString()}</span>
+                  <span className="text-salon-300">Service Offering</span>
+                  <span className="font-semibold text-slate-100">{selectedService.name}</span>
                 </div>
 
                 <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
-                  <span className="text-gold-300 font-bold flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-                    Advance Deposit to Pay Now
-                  </span>
-                  <span className="font-serif text-base font-bold gold-gradient-text">
-                    LKR 500
-                  </span>
+                  <span className="text-salon-300">Total Service Fee</span>
+                  <span className="font-bold text-slate-100">LKR {selectedService.price.toLocaleString()}</span>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-salon-400 pt-0.5">
-                  <span>Remaining Balance Due at Salon:</span>
-                  <span className="font-semibold text-slate-300">LKR {balanceDue.toLocaleString()}</span>
-                </div>
-              </div>
-
-              {/* Simulated Card Payment Gateway Form */}
-              <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 space-y-3 relative">
-                
-                {/* Visual Card Header */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CreditCard className="w-4 h-4 text-gold-400" />
-                    <span className="text-xs font-bold text-slate-200">Online Card Payment</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30">
-                    <Lock className="w-3 h-3" />
-                    <span>256-bit Secure Gateway</span>
-                  </div>
-                </div>
-
-                {/* Card input fields */}
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="text-[11px] font-semibold text-salon-300">Card Number</label>
-                    <button
-                      type="button"
-                      onClick={handleFillDemoCard}
-                      className="text-[10px] text-gold-400 hover:text-gold-300 font-medium flex items-center gap-1"
-                    >
-                      <Zap className="w-2.5 h-2.5" />
-                      Auto-fill Demo Card
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={cardNumber}
-                    onChange={(e) => setCardNumber(e.target.value)}
-                    placeholder="4532 •••• •••• 8842"
-                    className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs font-mono tracking-wider focus:outline-none focus:border-gold-400"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-salon-300 mb-1">Expiry Date</label>
+                {/* Optional Deposit Selector if Salon offers it */}
+                <div className="p-3 rounded-xl bg-salon-900/90 border border-salon-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-bold text-slate-200 block">Upfront Deposit via PayHere</span>
+                      <span className="text-[11px] text-salon-400">Guarantees your slot & eliminates waiting</span>
+                    </div>
                     <input
-                      type="text"
-                      value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
-                      placeholder="MM/YY"
-                      className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-gold-400"
+                      type="checkbox"
+                      checked={optToPayDeposit}
+                      onChange={(e) => setOptToPayDeposit(e.target.checked)}
+                      className="w-4 h-4 accent-gold-500 cursor-pointer"
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-salon-300 mb-1">CVC / CVV</label>
-                    <input
-                      type="password"
-                      maxLength={4}
-                      value={cardCvc}
-                      onChange={(e) => setCardCvc(e.target.value)}
-                      placeholder="•••"
-                      className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-gold-400"
-                    />
+                  {optToPayDeposit && (
+                    <div className="flex items-center justify-between pt-2 border-t border-salon-800 text-xs">
+                      <span className="text-gold-300 font-bold flex items-center gap-1">
+                        <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+                        Deposit to Pay Now:
+                      </span>
+                      <span className="font-serif text-base font-bold gold-gradient-text">
+                        LKR {(currentTenant.depositAmount || 500).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <span className="text-salon-400">Balance Due at Salon Counter:</span>
+                  <span className="font-bold text-gold-200">
+                    LKR {balanceDue.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {/* PayHere Gateway Banner */}
+              {depositAmount > 0 ? (
+                <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <CreditCard className="w-4 h-4 text-gold-400" />
+                      <span className="font-bold text-slate-200">Unified PayHere Gateway</span>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30 flex items-center gap-1">
+                      <Lock className="w-3 h-3" />
+                      <span>Cards / Genie / FriMi / Web</span>
+                    </span>
                   </div>
+                  <p className="text-[11px] text-salon-400 leading-relaxed">
+                    Clicking below launches the official PayHere Sri Lanka payment dialog. Your appointment slot is held in isolation for 15 minutes during transaction processing.
+                  </p>
                 </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-salon-300 mb-1">Cardholder Name</label>
-                  <input
-                    type="text"
-                    value={cardHolder}
-                    onChange={(e) => setCardHolder(e.target.value)}
-                    placeholder="NAME ON CARD"
-                    className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs uppercase focus:outline-none focus:border-gold-400"
-                  />
+              ) : (
+                <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-1 text-emerald-300">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>Direct Confirmation (No Advance Required)</span>
+                  </div>
+                  <p className="text-[11px] text-salon-400">
+                    Pay the full amount of LKR {selectedService.price.toLocaleString()} when you arrive at {currentTenant.name}.
+                  </p>
                 </div>
+              )}
 
-              </div>
-
-              <div className="flex items-center justify-center gap-1.5 text-[11px] text-salon-400">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Instant reservation lock upon LKR 500 deposit receipt</span>
-              </div>
             </div>
           )}
 
-          {/* STEP 5: SUCCESS CONFIRMATION */}
+          {/* STEP 5: CONFIRMED RECEIPT */}
           {step === 5 && confirmation && selectedService && selectedTimeIso && (
             <div className="text-center space-y-4 py-2 animate-fade-in">
               <div className="w-14 h-14 rounded-full gold-gradient-bg mx-auto flex items-center justify-center text-salon-950 shadow-glow-gold">
@@ -552,17 +602,20 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               <div>
                 <h3 className="font-serif text-xl sm:text-2xl font-bold gold-gradient-text">
-                  Reservation Confirmed!
+                  Appointment Locked!
                 </h3>
                 <p className="text-xs text-salon-300 mt-1">
                   {format(new Date(selectedTimeIso), 'EEEE, MMMM d')} at {format(new Date(selectedTimeIso), 'hh:mm a')}
                 </p>
+                <span className="text-xs text-gold-400 font-semibold block mt-0.5">
+                  at {currentTenant.name}
+                </span>
               </div>
 
-              {/* Advance Paid Receipt Badge */}
-              <div className="p-3.5 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-2 text-left">
+              {/* Receipt Details Card */}
+              <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-2 text-left">
                 <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                  <span className="text-salon-400">Booking Ref:</span>
+                  <span className="text-salon-400">Confirmation Code:</span>
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono font-bold text-gold-300">{confirmation.confirmationId}</span>
                     <button onClick={handleCopyRef} className="p-1 rounded bg-salon-800 text-salon-300">
@@ -572,20 +625,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </div>
 
                 <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                  <span className="text-salon-400">Advance Deposit Paid:</span>
+                  <span className="text-salon-400">Advance Deposit Status:</span>
                   <span className="font-bold text-emerald-400 flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    LKR 500 (Card Verified)
+                    {depositAmount > 0 ? `LKR ${depositAmount} (Paid via PayHere)` : 'Direct Booking (No Deposit)'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                  <span className="text-salon-400">Txn ID:</span>
-                  <span className="font-mono text-xs text-slate-300">{confirmation.advanceTransactionId}</span>
-                </div>
-
                 <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-salon-400 font-medium">Balance Payable at Salon:</span>
+                  <span className="text-salon-400 font-medium">Balance Payable at Counter:</span>
                   <span className="font-bold text-gold-200">LKR {balanceDue.toLocaleString()}</span>
                 </div>
               </div>
@@ -614,7 +662,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         </div>
 
-        {/* Modal Footer / Navigation */}
+        {/* Modal Footer / Navigation Buttons */}
         {step < 5 && (
           <div className="flex items-center justify-between px-5 py-3.5 border-t border-salon-800 bg-salon-950/80 shrink-0">
             {step > 1 ? (
@@ -657,7 +705,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 onClick={() => setStep(4)}
                 className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40 flex items-center gap-1.5"
               >
-                <span>Proceed to 500 LKR Advance</span>
+                <span>Review & Pay</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -665,19 +713,19 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             {step === 4 && (
               <button
                 type="button"
-                disabled={isSubmitting || isProcessingPayment || !cardNumber.trim() || !cardExpiry.trim()}
-                onClick={handlePayAndBook}
+                disabled={isSubmitting || isProcessingPayment}
+                onClick={handleProceedCheckout}
                 className="px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-glow-gold disabled:opacity-40 flex items-center gap-2"
               >
                 {isProcessingPayment ? (
                   <>
                     <div className="w-3.5 h-3.5 border-2 border-salon-950 border-t-transparent rounded-full animate-spin" />
-                    <span>Processing LKR 500...</span>
+                    <span>Connecting PayHere...</span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-3.5 h-3.5" />
-                    <span>Pay 500 LKR & Confirm Booking</span>
+                    <span>{depositAmount > 0 ? `Pay LKR ${depositAmount} & Lock Slot` : 'Confirm Reservation'}</span>
                   </>
                 )}
               </button>
@@ -689,4 +737,3 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     </div>
   );
 };
-

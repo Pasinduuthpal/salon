@@ -2,6 +2,7 @@ export type ServiceCategory = 'hair' | 'grooming' | 'facial' | 'spa' | 'color' |
 
 export interface Service {
   id: string;
+  tenantId?: string;
   name: string;
   category: ServiceCategory;
   durationMinutes: number;
@@ -26,6 +27,7 @@ export interface BreakInterval {
 
 export interface StaffMember {
   id: string;
+  tenantId?: string;
   name: string;
   title: string;
   avatarUrl?: string;
@@ -46,41 +48,79 @@ export interface StaffMember {
   isActive: boolean;
 }
 
+export type TenantStatus = 'active' | 'past_due' | 'suspended';
+
+export interface Tenant {
+  id: string; // e.g. "royal-salon"
+  name: string;
+  slug: string;
+  description?: string;
+  tagline?: string;
+  logoUrl?: string;
+  ownerUid: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  phone?: string;
+  address?: string;
+  depositRequired: boolean; // Optional deposit toggle
+  depositAmount: number; // e.g. 500
+  status: TenantStatus;
+  balanceOwed: number; // Platform collected deposits owed to salon owner
+  currency: string; // "LKR"
+  themeColor?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export type AppointmentStatus = 'confirmed' | 'rescheduled' | 'completed' | 'cancelled' | 'no-show';
 export type BookingChannel = 'web' | 'whatsapp' | 'admin' | 'walk-in';
-export type AdvancePaymentStatus = 'paid' | 'pending' | 'refunded';
+export type AdvancePaymentStatus = 'paid' | 'pending' | 'failed' | 'refunded';
+export type BookingStatus = 'pending_payment' | 'confirmed' | 'rescheduled' | 'completed' | 'cancelled';
 
 export interface Appointment {
   id: string;
+  tenantId?: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   serviceId: string;
   serviceName: string;
   servicePrice: number;
+  totalServicePrice: number;
   durationMinutes: number;
   staffId: string;
   staffName: string;
   startTime: string; // ISO string
   endTime: string;   // ISO string
   status: AppointmentStatus;
+  bookingStatus?: BookingStatus;
   bookingChannel: BookingChannel;
-  advanceAmount: number; // e.g. 500 LKR
+  depositAmount: number; // e.g. 500 LKR or 0
+  depositRequired?: boolean;
+  paymentStatus: AdvancePaymentStatus;
+  advanceAmount: number; // alias for depositAmount
   advancePaymentStatus: AdvancePaymentStatus;
-  advancePaymentMethod?: 'card' | 'online' | 'cash' | 'walk-in';
+  advancePaymentMethod?: 'card' | 'online' | 'payhere' | 'cash' | 'walk-in';
   advanceTransactionId?: string;
-  remainingBalance: number; // servicePrice - advanceAmount
+  payhereOrderId?: string;
+  payherePaymentId?: string;
+  remainingBalance: number; // totalServicePrice - depositAmount
+  expiresAt?: string; // 15-minute temporary hold expiry ISO string
   notes?: string;
   lockDocumentId?: string;
   cancellationReason?: string;
+  paidAt?: string;
   createdAt: string;
   updatedAt?: string;
 }
 
 export interface SlotLock {
   id: string; // deterministic key: lock_{staffId}_{normalizedIsoTime}
+  tenantId?: string;
   appointmentId: string;
   staffId: string;
   slotTimestamp: string;
+  expiresAt?: string; // 15-min hold ISO
   createdAt: string;
 }
 
@@ -93,15 +133,21 @@ export interface TimeSlot {
 }
 
 export interface ReservationRequest {
+  tenantId?: string;
   serviceId: string;
   staffId: string;
   startTimeIso: string;
   customerName: string;
   customerPhone: string;
+  customerEmail?: string;
   channel?: BookingChannel;
+  depositAmount?: number;
+  totalServicePrice?: number;
+  payDeposit?: boolean;
   advanceAmount?: number;
+  paymentStatus?: AdvancePaymentStatus;
   advancePaymentStatus?: AdvancePaymentStatus;
-  advancePaymentMethod?: 'card' | 'online' | 'cash' | 'walk-in';
+  advancePaymentMethod?: 'card' | 'online' | 'payhere' | 'cash' | 'walk-in';
   advanceTransactionId?: string;
   remainingBalance?: number;
   notes?: string;
@@ -113,12 +159,23 @@ export interface ReservationResult {
   scheduledStart?: string;
   scheduledEnd?: string;
   status?: string;
+  bookingStatus?: BookingStatus;
   serviceName?: string;
   staffName?: string;
+  depositAmount?: number;
   advanceAmount?: number;
   advancePaymentStatus?: AdvancePaymentStatus;
   advanceTransactionId?: string;
   remainingBalance?: number;
+  requiresPayment?: boolean;
+  payhereConfig?: {
+    orderId: string;
+    amount: string;
+    currency: string;
+    hash: string;
+    merchantId: string;
+    appointmentId: string;
+  };
   error?: string;
 }
 
@@ -127,6 +184,17 @@ export interface AdminProfile {
   email: string;
   displayName: string;
   fcmToken?: string;
-  role: 'owner' | 'manager';
+  role: 'super_admin' | 'owner' | 'manager';
+  tenantId?: string;
 }
 
+export interface PlatformPayoutRecord {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  amount: number;
+  status: 'pending' | 'processed';
+  processedAt?: string;
+  note?: string;
+  createdAt: string;
+}

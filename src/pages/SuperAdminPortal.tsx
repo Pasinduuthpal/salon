@@ -1,0 +1,553 @@
+import React, { useState, useEffect } from 'react';
+import { Tenant, PlatformPayoutRecord, Appointment } from '../types';
+import { bookingService } from '../services/bookingService';
+import { 
+  Building2, 
+  DollarSign, 
+  TrendingUp, 
+  ShieldCheck, 
+  Plus, 
+  ExternalLink, 
+  Calendar, 
+  CheckCircle2, 
+  Clock, 
+  ArrowUpRight, 
+  Send, 
+  Search,
+  Sparkles,
+  Layers,
+  Settings,
+  AlertCircle
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+export const SuperAdminPortal: React.FC = () => {
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [payouts, setPayouts] = useState<PlatformPayoutRecord[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showNewTenantModal, setShowNewTenantModal] = useState(false);
+  const [selectedTenantForPayout, setSelectedTenantForPayout] = useState<Tenant | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState<number>(0);
+  const [payoutNote, setPayoutNote] = useState('Bi-weekly deposit disbursement');
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const loadData = () => {
+    setTenants(bookingService.getTenants());
+    setPayouts(bookingService.getPayoutHistory());
+    setAppointments(bookingService.getAllSystemAppointments());
+  };
+
+  useEffect(() => {
+    loadData();
+    const unsub = bookingService.subscribe(loadData);
+    return () => unsub();
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3000);
+  };
+
+  // Aggregated platform KPIs
+  const totalDepositsProcessed = appointments
+    .filter((a) => a.paymentStatus === 'paid' && (a.depositAmount || a.advanceAmount))
+    .reduce((sum, a) => sum + (a.depositAmount || a.advanceAmount || 0), 0);
+
+  const totalOwedToSalons = tenants.reduce((sum, t) => sum + (t.balanceOwed || 0), 0);
+  const totalPlatformBookings = appointments.length;
+
+  const handleDisbursePayout = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTenantForPayout || payoutAmount <= 0) return;
+
+    bookingService.recordTenantPayout(selectedTenantForPayout.id, payoutAmount, payoutNote);
+    showToast(`Successfully disbursed LKR ${payoutAmount.toLocaleString()} to ${selectedTenantForPayout.name}`);
+    setSelectedTenantForPayout(null);
+    setPayoutAmount(0);
+  };
+
+  const filteredTenants = tenants.filter((t) =>
+    t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    t.slug.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fade-in">
+      
+      {/* Toast Alert */}
+      {toastMsg && (
+        <div className="fixed top-24 right-6 z-50 p-4 rounded-2xl bg-gold-500 text-salon-950 font-bold text-xs shadow-2xl shadow-gold-500/20 flex items-center gap-2 animate-slide-up border border-gold-400">
+          <Sparkles className="w-4 h-4" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Super Admin Top Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-salon-800 pb-6">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-serif text-3xl font-bold text-slate-100">
+              Master SaaS Platform Portal
+            </h1>
+            <span className="px-3 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 text-xs font-semibold">
+              Super Admin
+            </span>
+          </div>
+          <p className="text-xs text-salon-400 mt-1">
+            Global multi-tenant salon management, PayHere centralized deposit ledger, and bi-weekly owner disbursements.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setShowNewTenantModal(true)}
+          className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-glow-gold"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Onboard New Salon Tenant</span>
+        </button>
+      </div>
+
+      {/* Global Master Metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Active Salon Tenants
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-3xl font-bold text-slate-100">{tenants.length}</span>
+              <span className="text-xs text-emerald-400 font-semibold">100% active</span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
+            <Building2 className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Total PayHere Deposits Processed
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-2xl sm:text-3xl font-bold text-emerald-400">
+                LKR {totalDepositsProcessed.toLocaleString()}
+              </span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <DollarSign className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Pending Salon Payout Balances
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-2xl sm:text-3xl font-bold gold-gradient-text">
+                LKR {totalOwedToSalons.toLocaleString()}
+              </span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-400">
+            <TrendingUp className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Total Platform Bookings
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-3xl font-bold text-slate-100">{totalPlatformBookings}</span>
+              <span className="text-xs text-gold-400">Across salons</span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-salon-800 border border-salon-700 flex items-center justify-center text-slate-300">
+            <Calendar className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Tenants Roster & Management */}
+      <div className="glass-panel rounded-3xl p-6 border border-salon-800 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="font-serif text-xl font-bold text-slate-100 flex items-center gap-2">
+              <Layers className="w-5 h-5 text-gold-400" />
+              <span>Multi-Tenant Salon Portfolio ({tenants.length})</span>
+            </h2>
+            <p className="text-xs text-salon-400 mt-0.5">
+              Each salon operates on its isolated slug (`/book/:salonSlug`) with independent pricing and deposit rules.
+            </p>
+          </div>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-salon-400 absolute left-3.5 top-3" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search salon or slug..."
+              className="pl-9 pr-4 py-2 rounded-xl bg-salon-950 border border-salon-700 text-xs text-slate-100 focus:outline-none focus:border-gold-400 w-64"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {filteredTenants.map((tenant) => {
+            const tenantAppts = appointments.filter((a) => a.tenantId === tenant.id);
+            const tenantServices = bookingService.getAllServices(tenant.id);
+
+            return (
+              <div
+                key={tenant.id}
+                className="rounded-2xl p-5 bg-salon-950/80 border border-salon-800 hover:border-gold-500/40 transition-all space-y-4 flex flex-col justify-between"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="font-serif text-base font-bold text-slate-100">{tenant.name}</h3>
+                      <span className="font-mono text-xs text-gold-400">/{tenant.slug}</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold uppercase border border-emerald-500/30">
+                      {tenant.status}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-salon-400 line-clamp-2">
+                    {tenant.tagline || tenant.address}
+                  </p>
+
+                  <div className="p-3 rounded-xl bg-salon-900/90 border border-salon-800 text-xs space-y-1.5">
+                    <div className="flex items-center justify-between text-salon-300">
+                      <span>Deposit Policy:</span>
+                      <span className={tenant.depositRequired ? "text-emerald-400 font-semibold" : "text-slate-400"}>
+                        {tenant.depositRequired ? `Required (LKR ${tenant.depositAmount})` : 'Optional / Direct'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-salon-300">
+                      <span>Active Catalog:</span>
+                      <span className="font-semibold text-slate-100">{tenantServices.length} services</span>
+                    </div>
+                    <div className="flex items-center justify-between text-salon-300">
+                      <span>Total Bookings:</span>
+                      <span className="font-semibold text-slate-100">{tenantAppts.length} appointments</span>
+                    </div>
+                    <div className="flex items-center justify-between text-salon-300 pt-1 border-t border-salon-800">
+                      <span className="font-bold text-gold-300">Accumulated Deposits Owed:</span>
+                      <span className="font-bold text-emerald-400 font-mono">
+                        LKR {(tenant.balanceOwed || 0).toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-salon-800/80">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      to={`/book/${tenant.slug}`}
+                      className="py-2 px-3 rounded-xl bg-salon-900 hover:bg-salon-850 text-slate-200 border border-salon-700 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-gold-400" />
+                      <span>Live Portal</span>
+                    </Link>
+
+                    <button
+                      onClick={() => {
+                        bookingService.setActiveTenant(tenant.id);
+                        window.location.href = '/admin';
+                      }}
+                      className="py-2 px-3 rounded-xl bg-salon-900 hover:bg-salon-850 text-gold-300 border border-gold-500/30 text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
+                    >
+                      <span>Owner Admin</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {tenant.balanceOwed > 0 && (
+                    <button
+                      onClick={() => {
+                        setSelectedTenantForPayout(tenant);
+                        setPayoutAmount(tenant.balanceOwed);
+                      }}
+                      className="w-full py-2 px-3 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Disburse Payout (LKR {tenant.balanceOwed.toLocaleString()})</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Payout History Ledger */}
+      <div className="glass-panel rounded-3xl p-6 border border-salon-800 space-y-4">
+        <h2 className="font-serif text-lg font-bold text-slate-100 flex items-center gap-2">
+          <Clock className="w-4 h-4 text-emerald-400" />
+          <span>PayHere Deposit Disbursement History</span>
+        </h2>
+
+        {payouts.length === 0 ? (
+          <p className="text-xs text-salon-400 py-4">No disbursements recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-salon-800 text-salon-400 font-semibold uppercase tracking-wider text-[10px]">
+                  <th className="pb-3">Payout ID</th>
+                  <th className="pb-3">Salon Tenant</th>
+                  <th className="pb-3">Disbursed Amount</th>
+                  <th className="pb-3">Disbursement Date</th>
+                  <th className="pb-3">Status</th>
+                  <th className="pb-3">Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-salon-800/60 text-slate-200">
+                {payouts.map((p) => (
+                  <tr key={p.id} className="hover:bg-salon-900/40">
+                    <td className="py-3 font-mono text-gold-300">{p.id}</td>
+                    <td className="py-3 font-semibold text-slate-100">{p.tenantName}</td>
+                    <td className="py-3 font-bold text-emerald-400 font-mono">LKR {p.amount.toLocaleString()}</td>
+                    <td className="py-3 text-salon-400">{new Date(p.processedAt || p.createdAt).toLocaleDateString()}</td>
+                    <td className="py-3">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-semibold text-[10px]">
+                        Processed
+                      </span>
+                    </td>
+                    <td className="py-3 text-salon-400 italic">{p.note || '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* DISBURSE PAYOUT MODAL */}
+      {selectedTenantForPayout && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
+          <div className="w-full max-w-md rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
+            <h3 className="font-serif text-xl font-bold gold-gradient-text">
+              Disburse Platform Deposits
+            </h3>
+            <p className="text-xs text-salon-300">
+              Transfer PayHere collected upfront deposits to <strong>{selectedTenantForPayout.name}</strong>.
+            </p>
+
+            <form onSubmit={handleDisbursePayout} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Disbursement Amount (LKR)</label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={selectedTenantForPayout.balanceOwed}
+                  value={payoutAmount}
+                  onChange={(e) => setPayoutAmount(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm font-mono focus:outline-none focus:border-gold-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Disbursement Note / Reference</label>
+                <input
+                  type="text"
+                  value={payoutNote}
+                  onChange={(e) => setPayoutNote(e.target.value)}
+                  placeholder="e.g. Bank Transfer Ref: SL-9842"
+                  className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
+                <button
+                  type="button"
+                  onClick={() => setSelectedTenantForPayout(null)}
+                  className="px-4 py-2 rounded-xl bg-salon-800 text-salon-300 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+                >
+                  Confirm Payout
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ONBOARD NEW TENANT MODAL */}
+      {showNewTenantModal && (
+        <NewTenantModal
+          onClose={() => setShowNewTenantModal(false)}
+          onSuccess={(newTenant) => {
+            bookingService.saveTenant(newTenant);
+            setShowNewTenantModal(false);
+            showToast(`Tenant "${newTenant.name}" onboarded successfully! Access at /book/${newTenant.slug}`);
+          }}
+        />
+      )}
+
+    </div>
+  );
+};
+
+const NewTenantModal: React.FC<{
+  onClose: () => void;
+  onSuccess: (tenant: Tenant) => void;
+}> = ({ onClose, onSuccess }) => {
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [tagline, setTagline] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [depositRequired, setDepositRequired] = useState(true);
+  const [depositAmount, setDepositAmount] = useState(500);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanSlug = slug.toLowerCase().trim().replace(/[^a-z0-9-]/g, '-') || name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+
+    const newTenant: Tenant = {
+      id: cleanSlug,
+      name: name.trim(),
+      slug: cleanSlug,
+      tagline: tagline.trim(),
+      ownerUid: `owner_${cleanSlug}_uid`,
+      phone: phone.trim(),
+      address: address.trim(),
+      depositRequired,
+      depositAmount: depositRequired ? depositAmount : 0,
+      status: 'active',
+      balanceOwed: 0,
+      currency: 'LKR',
+      createdAt: new Date().toISOString(),
+    };
+
+    onSuccess(newTenant);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
+      <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
+        <h3 className="font-serif text-xl font-bold gold-gradient-text">
+          Onboard New Salon Tenant
+        </h3>
+
+        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Salon Business Name</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (!slug) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-'));
+              }}
+              placeholder="e.g. Elegance Hair Lounge"
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">URL Identifier Slug (/book/:slug)</label>
+            <input
+              type="text"
+              required
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              placeholder="elegance-lounge"
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 font-mono focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Tagline / Specialization</label>
+            <input
+              type="text"
+              value={tagline}
+              onChange={(e) => setTagline(e.target.value)}
+              placeholder="Bespoke hair design & esthetics"
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Contact Phone</label>
+              <input
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+94 77 000 0000"
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+              />
+            </div>
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Location Address</label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Colombo 07"
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+              />
+            </div>
+          </div>
+
+          {/* Deposit policy */}
+          <div className="p-3 rounded-xl bg-salon-950 border border-salon-800 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-200 font-semibold">Require Upfront Deposit</span>
+              <input
+                type="checkbox"
+                checked={depositRequired}
+                onChange={(e) => setDepositRequired(e.target.checked)}
+                className="w-4 h-4 accent-gold-500"
+              />
+            </div>
+            {depositRequired && (
+              <div className="flex items-center justify-between pt-1 border-t border-salon-800 text-[11px]">
+                <span className="text-salon-400">Deposit Amount (LKR)</span>
+                <input
+                  type="number"
+                  value={depositAmount}
+                  onChange={(e) => setDepositAmount(Number(e.target.value))}
+                  className="w-24 px-2 py-1 rounded bg-salon-900 border border-salon-700 text-right font-mono"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-salon-800 text-salon-300 hover:text-white"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+            >
+              Launch Tenant
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

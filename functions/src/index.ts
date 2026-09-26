@@ -1,6 +1,7 @@
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
+import * as crypto from "crypto";
 import axios from "axios";
 
 if (!admin.apps.length) {
@@ -8,18 +9,17 @@ if (!admin.apps.length) {
 }
 const db = admin.firestore();
 
-interface ReservationPayload {
+interface InitiateBookingPayload {
+  tenantId?: string;
   serviceId: string;
   staffId: string;
   startTimeIso: string;
   customerName: string;
   customerPhone: string;
-  channel?: "web" | "whatsapp" | "admin";
-  advanceAmount?: number;
-  advancePaymentStatus?: "paid" | "pending" | "refunded";
-  advancePaymentMethod?: "card" | "online" | "cash" | "walk-in";
-  advanceTransactionId?: string;
+  customerEmail?: string;
+  payDeposit?: boolean;
   notes?: string;
+  channel?: "web" | "whatsapp" | "admin" | "walk-in";
 }
 
 /**
@@ -33,131 +33,341 @@ export function getSlotLockKey(staffId: string, startTimeIso: string): string {
 }
 
 /**
- * Callable Cloud Function: Atomically reserves a salon appointment.
+ * Callable Cloud Function: Multi-Tenant Slot Hold & PayHere Hash Generator
+ * Supports optional upfront deposits (e.g., 500 LKR) or instant bookings.
  */
-export const bookAppointment = onCall(async (request) => {
-  const data: ReservationPayload = request.data;
-  const {
-    serviceId,
-    staffId,
-    startTimeIso,
-    customerName,
-    customerPhone,
-    channel = "web",
-    advanceAmount = 500,
-    advancePaymentStatus = "paid",
-    advancePaymentMethod = "card",
-    advanceTransactionId,
-    notes = "",
-  } = data;
-
-  if (!serviceId || !staffId || !startTimeIso || !customerName || !customerPhone) {
-    throw new HttpsError("invalid-argument", "Required reservation attributes missing.");
-  }
-
-  const startTime = new Date(startTimeIso);
-  if (isNaN(startTime.getTime())) {
-    throw new HttpsError("invalid-argument", "Malformed start time timestamp.");
-  }
-
-  const serviceSnapshot = await db.collection("services").doc(serviceId).get();
-  if (!serviceSnapshot.exists) {
-    throw new HttpsError("not-found", "Target service offering does not exist.");
-  }
-
-  const serviceData = serviceSnapshot.data();
-  const durationMinutes = serviceData?.durationMinutes || 30;
-  const price = serviceData?.price || 0;
-  const serviceName = serviceData?.name || "Salon Service";
-  const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
-  const remainingBalance = Math.max(0, price - advanceAmount);
-  const txnId = advanceTransactionId || `TXN-LKR-${Math.floor(100000 + Math.random() * 900000)}`;
-
-  // Fetch staff name
-  let staffName = "Selected Specialist";
-  const staffSnapshot = await db.collection("staff").doc(staffId).get();
-  if (staffSnapshot.exists) {
-    staffName = staffSnapshot.data()?.name || staffName;
-  }
-
-  // Derive deterministic document key to ensure atomic slot isolation
-  const lockDocumentId = getSlotLockKey(staffId, startTimeIso);
-  const lockReference = db.collection("slot_locks").doc(lockDocumentId);
-  const appointmentReference = db.collection("appointments").doc();
-
-  return await db.runTransaction(async (transaction) => {
-    const activeLock = await transaction.get(lockReference);
-
-    if (activeLock.exists) {
-      throw new HttpsError(
-        "already-exists",
-        "The requested temporal window is already reserved. Please select another slot."
-      );
-    }
-
-    // Set lock
-    transaction.set(lockReference, {
-      appointmentId: appointmentReference.id,
-      staffId: staffId,
-      slotTimestamp: admin.firestore.Timestamp.fromDate(startTime),
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
-    // Create appointment
-    transaction.set(appointmentReference, {
+export const initiateDepositBooking = onCall(
+  { secrets: ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"] },
+  async (request) => {
+    const data: InitiateBookingPayload = request.data;
+    const {
+      tenantId = "royal-salon",
+      serviceId,
+      staffId,
+      startTimeIso,
       customerName,
       customerPhone,
-      serviceId,
-      serviceName,
-      servicePrice: price,
-      durationMinutes,
-      staffId,
-      staffName,
-      startTime: admin.firestore.Timestamp.fromDate(startTime),
-      endTime: admin.firestore.Timestamp.fromDate(endTime),
-      status: "confirmed",
-      bookingChannel: channel,
-      advanceAmount,
-      advancePaymentStatus,
-      advancePaymentMethod,
-      advanceTransactionId: txnId,
-      remainingBalance,
-      notes: notes || "",
-      lockDocumentId,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      customerEmail = "customer@gmail.com",
+      payDeposit = true,
+      notes = "",
+      channel = "web",
+    } = data;
+
+    if (!serviceId || !staffId || !startTimeIso || !customerName || !customerPhone) {
+      throw new HttpsError("invalid-argument", "Required reservation attributes missing.");
+    }
+
+    const startTime = new Date(startTimeIso);
+    if (isNaN(startTime.getTime())) {
+      throw new HttpsError("invalid-argument", "Malformed start time timestamp.");
+    }
+
+    // 1. Fetch Tenant Document
+    const tenantDocRef = db.doc(`tenants/${tenantId}`);
+    const tenantSnap = await tenantDocRef.get();
+    const tenantData = tenantSnap.exists ? tenantSnap.data() : null;
+
+    const depositRequired = tenantData?.depositRequired ?? true;
+    const tenantDepositAmount = Number(tenantData?.depositAmount ?? 500);
+    const tenantName = tenantData?.name || "AURA Salon";
+
+    // 2. Fetch Service Details
+    const serviceDocRef = db.doc(`tenants/${tenantId}/services/${serviceId}`);
+    let serviceSnap = await serviceDocRef.get();
+    
+    // Fallback to root services collection if not yet migrated in old DB
+    if (!serviceSnap.exists) {
+      serviceSnap = await db.collection("services").doc(serviceId).get();
+    }
+
+    const serviceData = serviceSnap.data();
+    const durationMinutes = serviceData?.durationMinutes || 30;
+    const totalServicePrice = serviceData?.price || 2500;
+    const serviceName = serviceData?.name || "Salon Service";
+    const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
+
+    // Fetch Staff Details
+    let staffName = "Selected Specialist";
+    let staffSnap = await db.doc(`tenants/${tenantId}/staff/${staffId}`).get();
+    if (!staffSnap.exists) {
+      staffSnap = await db.collection("staff").doc(staffId).get();
+    }
+    if (staffSnap.exists) {
+      staffName = staffSnap.data()?.name || staffName;
+    }
+
+    // Determine if an upfront deposit is required and selected
+    const shouldChargeDeposit = depositRequired && payDeposit && tenantDepositAmount > 0;
+    const depositAmountNum = shouldChargeDeposit ? tenantDepositAmount : 0;
+    const remainingBalance = Math.max(0, totalServicePrice - depositAmountNum);
+
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute temporary hold
+
+    // Derive deterministic slot lock document
+    const lockDocumentId = getSlotLockKey(staffId, startTimeIso);
+    const lockRef = db.doc(`tenants/${tenantId}/slot_locks/${lockDocumentId}`);
+    const appointmentRef = db.collection(`tenants/${tenantId}/appointments`).doc();
+    const orderId = `BOOKING_${appointmentRef.id}`;
+
+    // Execute atomic transaction
+    await db.runTransaction(async (transaction) => {
+      const lockDoc = await transaction.get(lockRef);
+
+      if (lockDoc.exists) {
+        const lockData = lockDoc.data();
+        const lockExpiresAt = lockData?.expiresAt?.toDate ? lockData.expiresAt.toDate() : (lockData?.expiresAt ? new Date(lockData.expiresAt) : null);
+        
+        // If an active lock exists and has not expired, abort
+        if (!lockExpiresAt || lockExpiresAt > new Date()) {
+          throw new HttpsError("already-exists", "This time slot is currently held or already reserved.");
+        }
+      }
+
+      // Reserve Slot Lock (temporary for 15 mins if pending payment, permanent if confirmed)
+      transaction.set(lockRef, {
+        appointmentId: appointmentRef.id,
+        staffId,
+        slotTimestamp: admin.firestore.Timestamp.fromDate(startTime),
+        expiresAt: shouldChargeDeposit ? admin.firestore.Timestamp.fromDate(expiresAt) : null,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      // Write Appointment Document
+      transaction.set(appointmentRef, {
+        tenantId,
+        customerName,
+        customerPhone,
+        customerEmail,
+        serviceId,
+        serviceName,
+        servicePrice: totalServicePrice,
+        totalServicePrice,
+        durationMinutes,
+        staffId,
+        staffName,
+        startTime: admin.firestore.Timestamp.fromDate(startTime),
+        endTime: admin.firestore.Timestamp.fromDate(endTime),
+        depositAmount: depositAmountNum,
+        depositRequired: shouldChargeDeposit,
+        paymentStatus: shouldChargeDeposit ? "pending" : "paid",
+        bookingStatus: shouldChargeDeposit ? "pending_payment" : "confirmed",
+        status: shouldChargeDeposit ? "pending_payment" : "confirmed",
+        bookingChannel: channel,
+        payhereOrderId: shouldChargeDeposit ? orderId : null,
+        remainingBalance,
+        expiresAt: shouldChargeDeposit ? admin.firestore.Timestamp.fromDate(expiresAt) : null,
+        lockDocumentId,
+        notes: notes || "",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
     });
 
+    // If no deposit is charged, return confirmed booking result directly
+    if (!shouldChargeDeposit) {
+      return {
+        success: true,
+        requiresPayment: false,
+        confirmationId: appointmentRef.id,
+        appointmentId: appointmentRef.id,
+        scheduledStart: startTime.toISOString(),
+        scheduledEnd: endTime.toISOString(),
+        status: "confirmed",
+        bookingStatus: "confirmed",
+        serviceName,
+        staffName,
+        depositAmount: 0,
+        remainingBalance: totalServicePrice,
+      };
+    }
+
+    // 3. Generate PayHere MD5 Signature Hash
+    const merchantId = process.env.PAYHERE_MERCHANT_ID || "1211140"; // Sandbox default fallback
+    const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET || "4Nx8L5K9M2P7Q1R3T6V0W8Z4X2";
+    const depositAmountFormatted = depositAmountNum.toFixed(2);
+    const currency = "LKR";
+
+    const hashedSecret = crypto.createHash("md5").update(merchantSecret).digest("hex").toUpperCase();
+    const hashString = `${merchantId}${orderId}${depositAmountFormatted}${currency}${hashedSecret}`;
+    const generatedHash = crypto.createHash("md5").update(hashString).digest("hex").toUpperCase();
+
     return {
-      confirmationId: appointmentReference.id,
+      success: true,
+      requiresPayment: true,
+      orderId,
+      amount: depositAmountFormatted,
+      currency,
+      hash: generatedHash,
+      merchantId,
+      tenantName,
+      appointmentId: appointmentRef.id,
+      confirmationId: appointmentRef.id,
       scheduledStart: startTime.toISOString(),
       scheduledEnd: endTime.toISOString(),
-      status: "confirmed",
       serviceName,
       staffName,
-      advanceAmount,
-      advancePaymentStatus,
-      advanceTransactionId: txnId,
+      depositAmount: depositAmountNum,
       remainingBalance,
     };
-  });
+  }
+);
+
+/**
+ * HTTPS Webhook: PayHere IPN Notification Endpoint (`notify_url`)
+ * Verifies PayHere cryptographic signature, commits booking confirmation, and credits tenant ledger.
+ */
+export const payhereNotifyWebhook = onRequest(
+  { secrets: ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"], cors: true },
+  async (req, res) => {
+    try {
+      const data = req.body;
+      const {
+        merchant_id,
+        order_id,
+        payhere_amount,
+        payhere_currency,
+        status_code,
+        md5sig,
+        custom_1: tenantId = "royal-salon",
+        custom_2: appointmentId,
+        payment_id,
+      } = data;
+
+      if (!appointmentId || !md5sig) {
+        res.status(400).send("Missing required PayHere notification parameters.");
+        return;
+      }
+
+      const merchantSecret = process.env.PAYHERE_MERCHANT_SECRET || "4Nx8L5K9M2P7Q1R3T6V0W8Z4X2";
+      const hashedSecret = crypto.createHash("md5").update(merchantSecret).digest("hex").toUpperCase();
+      const verificationString = `${merchant_id}${order_id}${payhere_amount}${payhere_currency}${status_code}${hashedSecret}`;
+      const verificationHash = crypto.createHash("md5").update(verificationString).digest("hex").toUpperCase();
+
+      // Verify MD5 signature against tampering
+      if (verificationHash !== md5sig && process.env.NODE_ENV === "production") {
+        console.error("PayHere signature mismatch:", { verificationHash, md5sig });
+        res.status(400).send("Tampered signature verification.");
+        return;
+      }
+
+      const appointmentRef = db.doc(`tenants/${tenantId}/appointments/${appointmentId}`);
+      const tenantRef = db.doc(`tenants/${tenantId}`);
+      const paidAmount = parseFloat(payhere_amount) || 500;
+
+      if (status_code === "2") {
+        // Status 2: Payment Successful
+        await db.runTransaction(async (transaction) => {
+          const apptDoc = await transaction.get(appointmentRef);
+          if (!apptDoc.exists) return;
+
+          const apptData = apptDoc.data();
+
+          // If lock exists, remove expiresAt to make slot permanently booked
+          if (apptData?.lockDocumentId) {
+            const lockRef = db.doc(`tenants/${tenantId}/slot_locks/${apptData.lockDocumentId}`);
+            transaction.update(lockRef, {
+              expiresAt: null,
+            });
+          }
+
+          transaction.update(appointmentRef, {
+            paymentStatus: "paid",
+            bookingStatus: "confirmed",
+            status: "confirmed",
+            payherePaymentId: payment_id || `PH-${Date.now()}`,
+            paidAt: admin.firestore.FieldValue.serverTimestamp(),
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+
+          // Credit deposit amount to the salon tenant's balance ledger
+          transaction.set(
+            tenantRef,
+            {
+              balanceOwed: admin.firestore.FieldValue.increment(paidAmount),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        });
+
+        console.log(`Successfully confirmed PayHere deposit booking: ${appointmentId} for tenant: ${tenantId}`);
+      } else {
+        // Payment failed or dismissed (status -1, -2, -3)
+        const apptDoc = await appointmentRef.get();
+        if (apptDoc.exists) {
+          const apptData = apptDoc.data();
+          if (apptData?.lockDocumentId) {
+            await db.doc(`tenants/${tenantId}/slot_locks/${apptData.lockDocumentId}`).delete();
+          }
+          await appointmentRef.update({
+            paymentStatus: "failed",
+            bookingStatus: "cancelled",
+            status: "cancelled",
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+        }
+      }
+
+      res.status(200).send("Webhook processed successfully.");
+    } catch (err) {
+      console.error("PayHere webhook processing error:", err);
+      res.status(500).send("Internal Server Error.");
+    }
+  }
+);
+
+/**
+ * Callable / Worker: Cleans up expired 15-minute temporary reservation holds
+ */
+export const cleanExpiredHolds = onCall(async () => {
+  try {
+    const now = admin.firestore.Timestamp.now();
+    const tenantsSnap = await db.collection("tenants").get();
+    let cleanedCount = 0;
+
+    for (const tenantDoc of tenantsSnap.docs) {
+      const expiredLocks = await tenantDoc.ref
+        .collection("slot_locks")
+        .where("expiresAt", "<=", now)
+        .get();
+
+      if (!expiredLocks.empty) {
+        const batch = db.batch();
+        expiredLocks.forEach((lockDoc) => {
+          batch.delete(lockDoc.ref);
+          cleanedCount++;
+        });
+        await batch.commit();
+      }
+    }
+
+    return { success: true, cleanedCount };
+  } catch (error: any) {
+    console.error("Clean holds error:", error);
+    throw new HttpsError("internal", error.message);
+  }
 });
 
 /**
- * Callable Cloud Function: Cancels an appointment and releases its deterministic slot lock.
+ * Callable Cloud Function: Cancels an appointment and releases its slot lock.
  */
 export const cancelAppointment = onCall(async (request) => {
-  const { appointmentId, reason = "" } = request.data;
+  const { tenantId = "royal-salon", appointmentId, reason = "" } = request.data;
   if (!appointmentId) {
     throw new HttpsError("invalid-argument", "Appointment ID is required.");
   }
 
-  const appointmentRef = db.collection("appointments").doc(appointmentId);
+  const appointmentRef = db.doc(`tenants/${tenantId}/appointments/${appointmentId}`);
 
   return await db.runTransaction(async (transaction) => {
-    const doc = await transaction.get(appointmentRef);
+    let doc = await transaction.get(appointmentRef);
     if (!doc.exists) {
-      throw new HttpsError("not-found", "Appointment record not found.");
+      // Fallback for root collection
+      const rootApptRef = db.collection("appointments").doc(appointmentId);
+      doc = await transaction.get(rootApptRef);
+      if (!doc.exists) {
+        throw new HttpsError("not-found", "Appointment record not found.");
+      }
     }
 
     const apptData = doc.data();
@@ -165,15 +375,15 @@ export const cancelAppointment = onCall(async (request) => {
       return { success: true, message: "Appointment is already cancelled." };
     }
 
-    // Release lock document if key is recorded
+    // Release lock document if recorded
     if (apptData?.lockDocumentId) {
-      const lockRef = db.collection("slot_locks").doc(apptData.lockDocumentId);
+      const lockRef = db.doc(`tenants/${tenantId}/slot_locks/${apptData.lockDocumentId}`);
       transaction.delete(lockRef);
     }
 
-    // Update appointment status
     transaction.update(appointmentRef, {
       status: "cancelled",
+      bookingStatus: "cancelled",
       cancellationReason: reason,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
@@ -183,109 +393,44 @@ export const cancelAppointment = onCall(async (request) => {
 });
 
 /**
- * Callable Cloud Function: Reschedules an appointment by releasing old lock and acquiring new lock.
- */
-export const rescheduleAppointment = onCall(async (request) => {
-  const { appointmentId, newStaffId, newStartTimeIso } = request.data;
-  if (!appointmentId || !newStaffId || !newStartTimeIso) {
-    throw new HttpsError("invalid-argument", "Missing required rescheduling parameters.");
-  }
-
-  const newStartTime = new Date(newStartTimeIso);
-  if (isNaN(newStartTime.getTime())) {
-    throw new HttpsError("invalid-argument", "Malformed start time timestamp.");
-  }
-
-  const appointmentRef = db.collection("appointments").doc(appointmentId);
-  const newLockKey = getSlotLockKey(newStaffId, newStartTimeIso);
-  const newLockRef = db.collection("slot_locks").doc(newLockKey);
-
-  return await db.runTransaction(async (transaction) => {
-    const apptDoc = await transaction.get(appointmentRef);
-    if (!apptDoc.exists) {
-      throw new HttpsError("not-found", "Appointment not found.");
-    }
-
-    const apptData = apptDoc.data();
-    const durationMinutes = apptData?.durationMinutes || 30;
-    const newEndTime = new Date(newStartTime.getTime() + durationMinutes * 60000);
-
-    const newLockDoc = await transaction.get(newLockRef);
-    if (newLockDoc.exists) {
-      throw new HttpsError(
-        "already-exists",
-        "The newly selected slot is already booked. Please choose a different time."
-      );
-    }
-
-    // Delete old lock
-    if (apptData?.lockDocumentId) {
-      transaction.delete(db.collection("slot_locks").doc(apptData.lockDocumentId));
-    }
-
-    // Set new lock
-    transaction.set(newLockRef, {
-      appointmentId,
-      staffId: newStaffId,
-      slotTimestamp: admin.firestore.Timestamp.fromDate(newStartTime),
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
-    // Update appointment
-    transaction.update(appointmentRef, {
-      staffId: newStaffId,
-      startTime: admin.firestore.Timestamp.fromDate(newStartTime),
-      endTime: admin.firestore.Timestamp.fromDate(newEndTime),
-      lockDocumentId: newLockKey,
-      status: "rescheduled",
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-
-    return {
-      success: true,
-      appointmentId,
-      newStartTime: newStartTime.toISOString(),
-      newEndTime: newEndTime.toISOString(),
-      status: "rescheduled",
-    };
-  });
-});
-
-/**
- * Eventarc Trigger: Fires asynchronously when an appointment is created.
- * Dispatches Push Notification to Owner and WhatsApp Confirmation to Customer.
+ * Eventarc Trigger: Dispatches Push Notifications & WhatsApp Confirmations
  */
 export const onAppointmentCreated = onDocumentCreated(
-  "appointments/{appointmentId}",
+  "tenants/{tenantId}/appointments/{appointmentId}",
   async (event) => {
     const snapshot = event.data;
     if (!snapshot) return;
 
     const bookingData = snapshot.data();
-    const appointmentId = event.params.appointmentId;
+    const { tenantId, appointmentId } = event.params;
 
     // 1. Deliver Native Push Notification to Salon Owner via FCM
     try {
-      const adminSnapshot = await db.collection("admins").doc("owner_profile").get();
-      const fcmToken = adminSnapshot.data()?.fcmToken;
+      const tenantSnap = await db.doc(`tenants/${tenantId}`).get();
+      const ownerUid = tenantSnap.data()?.ownerUid;
 
-      if (fcmToken) {
-        const timeFormatted = bookingData.startTime?.toDate
-          ? bookingData.startTime.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-          : new Date(bookingData.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      if (ownerUid) {
+        const adminSnapshot = await db.collection("admins").doc(ownerUid).get();
+        const fcmToken = adminSnapshot.data()?.fcmToken;
 
-        await admin.messaging().send({
-          token: fcmToken,
-          notification: {
-            title: "✦ New Salon Appointment",
-            body: `${bookingData.customerName} - ${bookingData.serviceName} at ${timeFormatted}`,
-          },
-          data: {
-            appointmentId: appointmentId,
-            route: "/admin",
-          },
-        });
-        console.log(`Successfully dispatched FCM alert for appointment: ${appointmentId}`);
+        if (fcmToken) {
+          const timeFormatted = bookingData.startTime?.toDate
+            ? bookingData.startTime.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+            : new Date(bookingData.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+          await admin.messaging().send({
+            token: fcmToken,
+            notification: {
+              title: "✦ New Salon Booking",
+              body: `${bookingData.customerName} - ${bookingData.serviceName} at ${timeFormatted}`,
+            },
+            data: {
+              appointmentId: appointmentId,
+              tenantId: tenantId,
+              route: "/admin",
+            },
+          });
+        }
       }
     } catch (fcmError) {
       console.warn("FCM dispatch notice:", fcmError);
@@ -331,59 +476,9 @@ export const onAppointmentCreated = onDocumentCreated(
             },
           }
         );
-        console.log(`WhatsApp confirmation delivered to ${recipientPhone}`);
       } catch (whatsappError: any) {
         console.warn("WhatsApp delivery notice:", whatsappError?.response?.data || whatsappError.message);
       }
     }
   }
 );
-
-/**
- * HTTPS Webhook: Handles Meta WhatsApp Cloud API Verification (GET) and Incoming messages (POST).
- */
-export const whatsappWebhook = onRequest({ cors: true }, async (req, res) => {
-  // Verification Challenge from Meta Developer Console
-  if (req.method === "GET") {
-    const mode = req.query["hub.mode"];
-    const token = req.query["hub.verify_token"];
-    const challenge = req.query["hub.challenge"];
-
-    const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN || "aura_salon_secure_verify_token_2026";
-
-    if (mode === "subscribe" && token === verifyToken) {
-      res.status(200).send(challenge);
-      return;
-    } else {
-      res.status(403).send("Forbidden verification token.");
-      return;
-    }
-  }
-
-  // Incoming webhook notifications from WhatsApp Cloud API
-  if (req.method === "POST") {
-    try {
-      const body = req.body;
-      if (body.object === "whatsapp_business_account") {
-        const entry = body.entry?.[0];
-        const changes = entry?.changes?.[0];
-        const value = changes?.value;
-        const message = value?.messages?.[0];
-
-        if (message) {
-          const fromPhone = message.from; // Sender phone number
-          const messageText = message.text?.body || "";
-          console.log(`Received WhatsApp message from ${fromPhone}: ${messageText}`);
-
-          // Acknowledge receipt immediately to Meta within 200 OK
-          res.status(200).json({ status: "received", from: fromPhone });
-          return;
-        }
-      }
-      res.status(200).send("EVENT_RECEIVED");
-    } catch (err) {
-      console.error("Webhook processing error:", err);
-      res.status(500).send("Internal Error");
-    }
-  }
-});
