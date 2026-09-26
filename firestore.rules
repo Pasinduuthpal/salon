@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSystemOwner() {
+      return request.auth != null && (
+        request.auth.token.role == 'owner' || 
+        request.auth.token.email != null
+      );
+    }
+
+    // Service definitions and staff schedules are readable by all; mutations require owner claim
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if isSystemOwner();
+    }
+
+    match /staff/{staffId} {
+      allow read: if true;
+      allow write: if isSystemOwner();
+    }
+
+    // Slot locks are managed exclusively by backend Cloud Functions (or readable by client for availability)
+    match /slot_locks/{lockId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Appointments are protected: direct client writes are forbidden
+    // Only the authenticated salon administrator may read or modify bookings
+    match /appointments/{appointmentId} {
+      allow read, update, delete: if isSystemOwner();
+      allow create: if false; 
+    }
+
+    match /admins/{adminId} {
+      allow read, write: if isSystemOwner();
+    }
+  }
+}

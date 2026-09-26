@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background-color: #0a0b0e;
+  color: #f1f4f9;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+/* Custom Luxury Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0a0b0e;
+}
+::-webkit-scrollbar-thumb {
+  background: #2f3545;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #cfa93e;
+}
+
+/* Glassmorphic Cards & Panels */
+.glass-panel {
+  background: rgba(18, 20, 26, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(212, 175, 55, 0.12);
+}
+
+.glass-panel-hover {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.glass-panel-hover:hover {
+  background: rgba(24, 27, 36, 0.85);
+  border-color: rgba(212, 175, 55, 0.35);
+  box-shadow: 0 10px 30px -10px rgba(212, 175, 55, 0.15);
+  transform: translateY(-2px);
+}
+
+.glass-card-active {
+  background: linear-gradient(135deg, rgba(207, 169, 62, 0.12) 0%, rgba(18, 20, 26, 0.8) 100%);
+  border-color: rgba(212, 175, 55, 0.6);
+  box-shadow: 0 0 20px -3px rgba(212, 175, 55, 0.25);
+}
+
+/* Gold Gradient Accents */
+.gold-gradient-text {
+  background: linear-gradient(135deg, #fbf7e8 0%, #d4af37 50%, #aa8218 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gold-gradient-bg {
+  background: linear-gradient(135deg, #d4af37 0%, #b88e28 100%);
+}
+
+.gold-gradient-button {
+  background: linear-gradient(135deg, #dfbc4b 0%, #c49927 50%, #a47c17 100%);
+  transition: all 0.25s ease;
+}
+.gold-gradient-button:hover {
+  background: linear-gradient(135deg, #ebd068 0%, #d4af37 50%, #b88e28 100%);
+  box-shadow: 0 0 25px -3px rgba(212, 175, 55, 0.4);
+  transform: translateY(-1px);
+}
+
+/* Subtle Shimmer Effect */
+.shimmer-line {
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.4), transparent);
+}

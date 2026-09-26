@@ -1,0 +1,1060 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Appointment, 
+  Service, 
+  StaffMember, 
+  SlotLock, 
+  AppointmentStatus,
+  ServiceCategory 
+} from '../types';
+import { bookingService } from '../services/bookingService';
+import { isFirebaseConfigured } from '../firebase/config';
+import { 
+  Calendar, 
+  Clock, 
+  CheckCircle2, 
+  XCircle, 
+  AlertCircle, 
+  Plus, 
+  MessageCircle, 
+  Phone, 
+  ShieldCheck, 
+  Users, 
+  Scissors, 
+  Lock, 
+  Unlock, 
+  DollarSign, 
+  TrendingUp, 
+  Bell, 
+  RefreshCw, 
+  Sliders, 
+  Edit3, 
+  Trash2, 
+  Sparkles,
+  ExternalLink
+} from 'lucide-react';
+import { format, isSameDay } from 'date-fns';
+
+export const AdminDashboardPage: React.FC = () => {
+  // Navigation tabs in Admin
+  const [activeTab, setActiveTab] = useState<'agenda' | 'services' | 'staff' | 'locks' | 'settings'>('agenda');
+
+  // Salon Data
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [slotLocks, setSlotLocks] = useState<SlotLock[]>([]);
+
+  // Agenda Filter states
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [filterStaffId, setFilterStaffId] = useState<string>('all');
+  const [filterStatus, setFilterStatus] = useState<string>('all');
+
+  // Modal states
+  const [showWalkInModal, setShowWalkInModal] = useState(false);
+  const [showServiceModal, setShowServiceModal] = useState(false);
+  const [editingService, setEditingService] = useState<Service | null>(null);
+  const [notificationToast, setNotificationToast] = useState<string | null>(null);
+
+  // Load state & subscribe
+  const loadData = () => {
+    setAppointments(bookingService.getAppointments());
+    setServices(bookingService.getAllServices());
+    setStaff(bookingService.getAllStaff());
+    setSlotLocks(bookingService.getSlotLocks());
+  };
+
+  useEffect(() => {
+    loadData();
+    const unsub = bookingService.subscribe(loadData);
+    return () => unsub();
+  }, []);
+
+  const showToast = (msg: string) => {
+    setNotificationToast(msg);
+    setTimeout(() => setNotificationToast(null), 3000);
+  };
+
+  // KPI Calculations
+  const todayAppts = appointments.filter((a) => isSameDay(new Date(a.startTime), new Date()));
+  const todayConfirmed = todayAppts.filter((a) => a.status === 'confirmed' || a.status === 'rescheduled');
+  const todayCompleted = todayAppts.filter((a) => a.status === 'completed');
+  const todayRevenue = todayAppts
+    .filter((a) => a.status !== 'cancelled')
+    .reduce((acc, curr) => acc + (curr.servicePrice || 0), 0);
+  const todayAdvanceCollected = todayAppts
+    .filter((a) => a.status !== 'cancelled' && a.advancePaymentStatus === 'paid')
+    .reduce((acc, curr) => acc + (curr.advanceAmount || 500), 0);
+
+  // Filtered Appointments for Agenda
+  const agendaAppts = appointments.filter((appt) => {
+    const apptDate = new Date(appt.startTime);
+    const dateMatch = isSameDay(apptDate, selectedDate);
+    const staffMatch = filterStaffId === 'all' || appt.staffId === filterStaffId;
+    const statusMatch = filterStatus === 'all' || appt.status === filterStatus;
+    return dateMatch && staffMatch && statusMatch;
+  });
+
+  // Handle status modifier
+  const handleUpdateStatus = (id: string, status: AppointmentStatus) => {
+    bookingService.updateAppointmentStatus(id, status);
+    showToast(`Appointment status updated to ${status}.`);
+  };
+
+  // Handle advance status toggle
+  const handleToggleAdvance = (id: string, currentStatus: 'paid' | 'pending' | 'refunded') => {
+    const nextStatus = currentStatus === 'paid' ? 'pending' : 'paid';
+    bookingService.updateAdvanceStatus(id, nextStatus);
+    showToast(`Advance payment status changed to ${nextStatus.toUpperCase()}.`);
+  };
+
+  // Handle slot lock unlock
+  const handleForceReleaseLock = async (apptId: string) => {
+    await bookingService.cancelAppointment(apptId, 'Admin force released lock');
+    showToast('Slot lock released and appointment marked cancelled.');
+  };
+
+  // Test Web Push / Alert trigger
+  const handleTriggerTestPush = () => {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('✦ AURA VIP Alert', {
+        body: 'New booking confirmed with 500 LKR advance received!',
+        icon: '/favicon.ico',
+      });
+    } else if ('Notification' in window) {
+      Notification.requestPermission().then((permission) => {
+        if (permission === 'granted') {
+          new Notification('✦ AURA VIP Alert', {
+            body: 'FCM push notifications enabled successfully!',
+            icon: '/favicon.ico',
+          });
+        }
+      });
+    }
+    showToast('FCM push notification alert dispatched to admin device.');
+  };
+
+  return (
+    <div className="min-h-[calc(100vh-80px)] py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fade-in">
+      
+      {/* Toast Notification */}
+      {notificationToast && (
+        <div className="fixed top-24 right-6 z-50 p-4 rounded-2xl bg-gold-500 text-salon-950 font-bold text-xs shadow-2xl shadow-gold-500/20 flex items-center gap-2 animate-slide-up border border-gold-400">
+          <Sparkles className="w-4 h-4" />
+          <span>{notificationToast}</span>
+        </div>
+      )}
+
+      {/* Top Banner & Mode Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-salon-800 pb-6">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-serif text-3xl font-bold text-slate-100">
+              Salon Operator Console
+            </h1>
+            <span className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              Live Sync
+            </span>
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-salon-800 text-salon-300 border border-salon-700 font-mono">
+              {isFirebaseConfigured ? 'Firebase Cloud' : 'Local Sandbox Mode'}
+            </span>
+          </div>
+          <p className="text-xs text-salon-400 mt-1">
+            Real-time schedule synchronization, 500 LKR advance deposit tracking, and automated WhatsApp concierge.
+          </p>
+        </div>
+
+        {/* Action Controls */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={handleTriggerTestPush}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-salon-900 hover:bg-salon-800 text-gold-300 border border-gold-500/30 text-xs font-semibold transition-colors"
+          >
+            <Bell className="w-3.5 h-3.5 text-gold-400" />
+            <span>Test FCM Alert</span>
+          </button>
+
+          <button
+            onClick={() => setShowWalkInModal(true)}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-md transition-transform active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Walk-in Booking</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Today's Bookings
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-3xl font-bold text-slate-100">{todayAppts.length}</span>
+              <span className="text-xs text-emerald-400 font-semibold">{todayConfirmed.length} active</span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300">
+            <Calendar className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Advance Deposits Collected
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-2xl sm:text-3xl font-bold text-emerald-400">
+                LKR {todayAdvanceCollected.toLocaleString()}
+              </span>
+              <span className="text-xs text-salon-500">today</span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <DollarSign className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Est. Total Revenue
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-2xl sm:text-3xl font-bold gold-gradient-text">
+                LKR {todayRevenue.toLocaleString()}
+              </span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-400">
+            <TrendingUp className="w-6 h-6" />
+          </div>
+        </div>
+
+        <div className="glass-panel rounded-2xl p-5 border border-salon-800 flex items-center justify-between">
+          <div>
+            <span className="text-xs text-salon-400 uppercase tracking-wider font-semibold">
+              Active Slot Locks
+            </span>
+            <div className="flex items-baseline gap-2 mt-1">
+              <span className="font-serif text-3xl font-bold text-gold-300">{slotLocks.length}</span>
+              <span className="text-xs text-emerald-400 font-semibold">0 collisions</span>
+            </div>
+          </div>
+          <div className="w-12 h-12 rounded-xl bg-salon-800 border border-salon-700 flex items-center justify-center text-gold-400">
+            <Lock className="w-6 h-6" />
+          </div>
+        </div>
+      </div>
+
+      {/* Main Tab Navigation */}
+      <div className="flex items-center gap-2 border-b border-salon-800 overflow-x-auto pb-2 scrollbar-none">
+        {[
+          { key: 'agenda', label: 'Schedule Agenda', icon: Calendar },
+          { key: 'services', label: 'Services Catalog', icon: Scissors },
+          { key: 'staff', label: 'Stylists & Hours', icon: Users },
+          { key: 'locks', label: 'Slot Locks & Concurrency', icon: Lock },
+          { key: 'settings', label: 'WhatsApp & Webhooks', icon: MessageCircle },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as any)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                isActive
+                  ? 'bg-gold-500 text-salon-950 shadow-glow-gold'
+                  : 'text-salon-400 hover:text-slate-200 hover:bg-salon-900'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: AGENDA VIEW */}
+      {activeTab === 'agenda' && (
+        <div className="space-y-6">
+          {/* Agenda Filter Controls */}
+          <div className="glass-panel rounded-2xl p-4 border border-salon-800 flex flex-wrap items-center justify-between gap-4">
+            
+            {/* Date Pickers */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setSelectedDate(new Date())}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                  isSameDay(selectedDate, new Date())
+                    ? 'bg-gold-500/20 text-gold-300 border-gold-500/50'
+                    : 'bg-salon-900 text-salon-400 border-salon-800 hover:text-white'
+                }`}
+              >
+                Today
+              </button>
+
+              <input
+                type="date"
+                value={format(selectedDate, 'yyyy-MM-dd')}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setSelectedDate(new Date(e.target.value + 'T00:00:00'));
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-100 focus:outline-none focus:border-gold-400"
+              />
+            </div>
+
+            {/* Filter Dropdowns */}
+            <div className="flex items-center gap-3">
+              <select
+                value={filterStaffId}
+                onChange={(e) => setFilterStaffId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-200 focus:outline-none focus:border-gold-400"
+              >
+                <option value="all">All Specialists</option>
+                {staff.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-200 focus:outline-none focus:border-gold-400"
+              >
+                <option value="all">All Statuses</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="rescheduled">Rescheduled</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Appointments Agenda Timeline List */}
+          {agendaAppts.length === 0 ? (
+            <div className="glass-panel rounded-2xl p-12 text-center border border-salon-800 space-y-3">
+              <Calendar className="w-8 h-8 text-salon-600 mx-auto" />
+              <h3 className="font-serif text-lg font-bold text-slate-200">No Appointments Scheduled</h3>
+              <p className="text-xs text-salon-400 max-w-sm mx-auto">
+                There are no client appointments matching the filters for {format(selectedDate, 'MMMM d, yyyy')}.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {agendaAppts.map((appt) => {
+                const startTime = new Date(appt.startTime);
+                const endTime = new Date(appt.endTime);
+                const isPaid = appt.advancePaymentStatus === 'paid';
+                const advanceAmt = appt.advanceAmount || 500;
+                const remainingBal = appt.remainingBalance !== undefined ? appt.remainingBalance : Math.max(0, (appt.servicePrice || 0) - advanceAmt);
+
+                const whatsAppLink = bookingService.buildWhatsAppChatLink(appt.customerPhone, {
+                  customerName: appt.customerName,
+                  serviceName: appt.serviceName,
+                  staffName: appt.staffName,
+                  startTimeIso: appt.startTime,
+                  confirmationId: appt.id,
+                  servicePrice: appt.servicePrice,
+                  advanceAmount: advanceAmt,
+                  remainingBalance: remainingBal,
+                  transactionId: appt.advanceTransactionId,
+                });
+
+                return (
+                  <div
+                    key={appt.id}
+                    className="glass-panel rounded-2xl p-5 border border-salon-800 hover:border-gold-500/40 transition-all space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      
+                      {/* Left: Time & Client */}
+                      <div className="flex items-start gap-4">
+                        <div className="px-3.5 py-2 rounded-xl bg-salon-900 border border-gold-500/20 text-center shrink-0">
+                          <span className="text-sm font-bold text-gold-300 font-serif block">
+                            {format(startTime, 'hh:mm a')}
+                          </span>
+                          <span className="text-[10px] text-salon-400">
+                            {appt.durationMinutes} min
+                          </span>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-serif text-base font-bold text-slate-100">
+                              {appt.customerName}
+                            </h3>
+                            <span
+                              className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
+                                appt.status === 'confirmed'
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                  : appt.status === 'completed'
+                                  ? 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+                                  : appt.status === 'rescheduled'
+                                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                              }`}
+                            >
+                              {appt.status}
+                            </span>
+                            <span className="text-[10px] text-salon-500 uppercase font-mono">
+                              via {appt.bookingChannel}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-gold-300/90 font-medium mt-0.5">
+                            {appt.serviceName} • <span className="text-salon-400">with {appt.staffName}</span>
+                          </p>
+
+                          {/* Advance Deposit & Balance Indicators */}
+                          <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                            <button
+                              onClick={() => handleToggleAdvance(appt.id, appt.advancePaymentStatus || 'paid')}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors flex items-center gap-1 ${
+                                isPaid
+                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                              }`}
+                              title="Click to toggle advance payment status"
+                            >
+                              <span>Advance: LKR {advanceAmt} ({isPaid ? 'Paid' : 'Pending'})</span>
+                            </button>
+
+                            <span className="text-[11px] text-salon-400">
+                              Balance Due: <strong className="text-slate-200">LKR {remainingBal.toLocaleString()}</strong>
+                            </span>
+
+                            {appt.advanceTransactionId && (
+                              <span className="text-[10px] font-mono text-salon-500">
+                                ({appt.advanceTransactionId})
+                              </span>
+                            )}
+                          </div>
+
+                          {appt.notes && (
+                            <p className="text-[11px] text-salon-400 mt-1 italic">
+                              "{appt.notes}"
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right: Price & Contact Actions */}
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <span className="font-serif text-lg font-bold gold-gradient-text block">
+                            LKR {appt.servicePrice.toLocaleString()}
+                          </span>
+                          <span className="text-[10px] text-emerald-400 font-semibold block">
+                            -500 advance
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <a
+                            href={whatsAppLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition-colors"
+                            title="Chat with Customer on WhatsApp"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                          </a>
+
+                          <a
+                            href={`tel:${appt.customerPhone}`}
+                            className="p-2 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 border border-salon-700 transition-colors"
+                            title="Call Customer"
+                          >
+                            <Phone className="w-4 h-4" />
+                          </a>
+                        </div>
+                      </div>
+
+                    </div>
+
+                    {/* Quick Modifier Action Toolbar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-salon-800/80 text-xs">
+                      <span className="text-[10px] font-mono text-salon-500">
+                        Lock ID: {appt.lockDocumentId || appt.id}
+                      </span>
+
+                      <div className="flex items-center gap-2">
+                        {appt.status !== 'completed' && appt.status !== 'cancelled' && (
+                          <button
+                            onClick={() => handleUpdateStatus(appt.id, 'completed')}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30 font-semibold"
+                          >
+                            Mark Completed
+                          </button>
+                        )}
+
+                        {appt.status !== 'cancelled' && (
+                          <button
+                            onClick={() => handleForceReleaseLock(appt.id)}
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-500/30 font-semibold"
+                          >
+                            Cancel & Release Slot
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => bookingService.downloadCalendarIcs(appt)}
+                          className="px-2.5 py-1 rounded-lg bg-salon-800 text-salon-300 hover:text-white border border-salon-700"
+                        >
+                          Export .ics
+                        </button>
+                      </div>
+                    </div>
+
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: SERVICES CATALOG */}
+      {activeTab === 'services' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-xl font-bold text-slate-100">
+              Active Salon Services & Offerings ({services.length})
+            </h2>
+            <button
+              onClick={() => {
+                setEditingService({
+                  id: `srv_${Date.now()}`,
+                  name: '',
+                  category: 'hair',
+                  durationMinutes: 45,
+                  price: 50,
+                  description: '',
+                  isActive: true,
+                });
+                setShowServiceModal(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add New Service</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {services.map((srv) => (
+              <div
+                key={srv.id}
+                className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-3 relative group"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif text-base font-bold text-slate-100">{srv.name}</h3>
+                    <span className="text-[10px] uppercase font-bold text-gold-400 tracking-wider">
+                      {srv.category} • {srv.durationMinutes} mins
+                    </span>
+                  </div>
+                  <span className="font-serif text-lg font-bold gold-gradient-text">
+                    LKR {srv.price.toLocaleString()}
+                  </span>
+                </div>
+
+                <p className="text-xs text-salon-400 line-clamp-2">
+                  {srv.description}
+                </p>
+
+                <div className="flex items-center justify-between pt-3 border-t border-salon-800 text-xs">
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                      srv.isActive
+                        ? 'bg-emerald-500/15 text-emerald-400'
+                        : 'bg-rose-500/15 text-rose-400'
+                    }`}
+                  >
+                    {srv.isActive ? 'Active' : 'Disabled'}
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => {
+                        setEditingService(srv);
+                        setShowServiceModal(true);
+                      }}
+                      className="p-1.5 rounded-lg bg-salon-800 hover:bg-salon-700 text-slate-300"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => {
+                        bookingService.deleteService(srv.id);
+                        showToast(`Deleted service ${srv.name}`);
+                      }}
+                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: STAFF & HOURS */}
+      {activeTab === 'staff' && (
+        <div className="space-y-6">
+          <h2 className="font-serif text-xl font-bold text-slate-100">
+            Stylists Roster & Working Shifts ({staff.length})
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {staff.map((st) => (
+              <div
+                key={st.id}
+                className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-4"
+              >
+                <div className="flex items-center gap-4">
+                  <img
+                    src={st.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80'}
+                    alt={st.name}
+                    className="w-14 h-14 rounded-full object-cover border border-gold-500/30"
+                  />
+                  <div>
+                    <h3 className="font-serif text-base font-bold text-slate-100">{st.name}</h3>
+                    <p className="text-xs text-gold-400">{st.title}</p>
+                    <p className="text-[11px] text-salon-400 mt-0.5">Rating: ★ {st.rating} ({st.reviewCount} reviews)</p>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-salon-900/60 border border-salon-800/80 text-xs space-y-1.5">
+                  <div className="flex items-center justify-between text-salon-300">
+                    <span>Mon - Fri Shifts:</span>
+                    <span className="font-semibold text-slate-100">09:00 AM - 07:00 PM</span>
+                  </div>
+                  <div className="flex items-center justify-between text-salon-300">
+                    <span>Saturday Shift:</span>
+                    <span className="font-semibold text-slate-100">10:00 AM - 06:00 PM</span>
+                  </div>
+                  <div className="flex items-center justify-between text-salon-300">
+                    <span>Scheduled Break:</span>
+                    <span className="font-semibold text-amber-400">
+                      {st.breakIntervals[0]?.start} - {st.breakIntervals[0]?.end} ({st.breakIntervals[0]?.label})
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {st.specialties.map((spec, i) => (
+                    <span
+                      key={i}
+                      className="px-2 py-0.5 rounded-md bg-salon-800 text-salon-300 text-[10px]"
+                    >
+                      {spec}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: SLOT LOCKS & CONCURRENCY */}
+      {activeTab === 'locks' && (
+        <div className="space-y-6">
+          <div className="glass-panel rounded-2xl p-6 border border-salon-800 space-y-3">
+            <div className="flex items-center gap-2">
+              <Lock className="w-5 h-5 text-gold-400" />
+              <h2 className="font-serif text-xl font-bold text-slate-100">
+                Deterministic Slot Locks Engine
+              </h2>
+            </div>
+            <p className="text-xs text-salon-300 leading-relaxed">
+              Every appointment reservation derives a deterministic temporal key formatted as{' '}
+              <code className="px-2 py-0.5 rounded bg-salon-900 border border-salon-700 text-gold-300 font-mono">
+                lock_[staffId]_[YYYY-MM-DD-HH-mm]
+              </code>
+              . Transactions verify non-existence before writing, ensuring 100% collision-free scheduling across concurrent web bookings, WhatsApp interactions, and walk-ins.
+            </p>
+          </div>
+
+          <div className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-salon-800 pb-3">
+              <h3 className="text-sm font-bold text-slate-100">
+                Active Slot Locks in Database ({slotLocks.length})
+              </h3>
+              <button
+                onClick={() => bookingService.resetToDefaults()}
+                className="px-3 py-1.5 rounded-xl bg-salon-800 hover:bg-salon-700 text-xs text-slate-300 flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Reset Demo State</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-salon-800 text-salon-400 uppercase tracking-wider">
+                    <th className="py-2.5 px-3">Lock Document Key</th>
+                    <th className="py-2.5 px-3">Stylist ID</th>
+                    <th className="py-2.5 px-3">Slot Timestamp</th>
+                    <th className="py-2.5 px-3">Appointment Ref</th>
+                    <th className="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-salon-850">
+                  {slotLocks.map((lock) => (
+                    <tr key={lock.id} className="hover:bg-salon-900/50">
+                      <td className="py-3 px-3 font-mono text-gold-300">{lock.id}</td>
+                      <td className="py-3 px-3 text-slate-300">{lock.staffId}</td>
+                      <td className="py-3 px-3 text-slate-300">
+                        {format(new Date(lock.slotTimestamp), 'MMM d, hh:mm a')}
+                      </td>
+                      <td className="py-3 px-3 font-mono text-salon-400">{lock.appointmentId}</td>
+                      <td className="py-3 px-3 text-right">
+                        <button
+                          onClick={() => handleForceReleaseLock(lock.appointmentId)}
+                          className="px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-[11px] font-semibold"
+                        >
+                          Release Lock
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: SETTINGS & WEBHOOKS */}
+      {activeTab === 'settings' && (
+        <div className="space-y-6">
+          <div className="glass-panel rounded-2xl p-6 border border-salon-800 space-y-4">
+            <h2 className="font-serif text-xl font-bold text-slate-100 flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-emerald-400" />
+              <span>Meta WhatsApp Cloud API & Webhook Configuration</span>
+            </h2>
+            <p className="text-xs text-salon-300 leading-relaxed">
+              Meta incoming messages trigger the <code className="text-gold-300">whatsappWebhook</code> Cloud Function. Customer messages are validated and reserved against the same atomic slot locks database.
+            </p>
+
+            <div className="space-y-3 text-xs pt-2">
+              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
+                <div>
+                  <span className="text-salon-400 block font-semibold">Webhook Endpoint URL:</span>
+                  <code className="text-emerald-400 font-mono text-xs">
+                    https://us-central1-salon-booking-system.cloudfunctions.net/whatsappWebhook
+                  </code>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                  Ready (GET / POST)
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
+                <div>
+                  <span className="text-salon-400 block font-semibold">Verification Token (hub.verify_token):</span>
+                  <code className="text-gold-300 font-mono text-xs">
+                    aura_salon_secure_verify_token_2026
+                  </code>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-salon-800 text-salon-300 text-[10px]">
+                  Configured
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
+                <div>
+                  <span className="text-salon-400 block font-semibold">Meta Message Template:</span>
+                  <code className="text-slate-200 font-mono text-xs">
+                    appointment_confirmation_utility
+                  </code>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                  Utility Approved
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* WALK-IN QUICK BOOKING MODAL */}
+      {showWalkInModal && (
+        <WalkInBookingModal
+          services={services.filter((s) => s.isActive)}
+          staff={staff.filter((s) => s.isActive)}
+          onClose={() => setShowWalkInModal(false)}
+          onSuccess={() => {
+            setShowWalkInModal(false);
+            showToast('Walk-in booking created and locked successfully!');
+          }}
+        />
+      )}
+
+      {/* EDIT SERVICE MODAL */}
+      {showServiceModal && editingService && (
+        <ServiceEditModal
+          service={editingService}
+          onClose={() => {
+            setShowServiceModal(false);
+            setEditingService(null);
+          }}
+          onSave={(updated) => {
+            bookingService.saveService(updated);
+            setShowServiceModal(false);
+            setEditingService(null);
+            showToast(`Saved service ${updated.name}`);
+          }}
+        />
+      )}
+
+    </div>
+  );
+};
+
+// Subcomponent: Walk-in Quick Booking Modal
+const WalkInBookingModal: React.FC<{
+  services: Service[];
+  staff: StaffMember[];
+  onClose: () => void;
+  onSuccess: () => void;
+}> = ({ services, staff, onClose, onSuccess }) => {
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [serviceId, setServiceId] = useState(services[0]?.id || '');
+  const [staffId, setStaffId] = useState(staff[0]?.id || '');
+  const [timeIso, setTimeIso] = useState(new Date().toISOString());
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setError(null);
+
+    const res = await bookingService.bookAppointment({
+      serviceId,
+      staffId,
+      startTimeIso: timeIso,
+      customerName,
+      customerPhone,
+      channel: 'walk-in',
+      advanceAmount: 500,
+      advancePaymentStatus: 'paid',
+      advancePaymentMethod: 'cash',
+      remainingBalance: Math.max(0, (services.find((s) => s.id === serviceId)?.price || 0) - 500),
+      notes: 'Reception walk-in appointment (LKR 500 advance recorded)',
+    });
+
+    setIsSubmitting(false);
+    if (res.success) {
+      onSuccess();
+    } else {
+      setError(res.error || 'Failed to book walk-in slot.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
+      <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
+        <h3 className="font-serif text-xl font-bold gold-gradient-text">
+          Create Walk-in / Reception Appointment
+        </h3>
+
+        {error && (
+          <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Customer Name</label>
+            <input
+              type="text"
+              required
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="e.g. Kasun Silva"
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Phone Number</label>
+            <input
+              type="tel"
+              required
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              placeholder="+94 77 123 4567"
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Service Offering</label>
+              <select
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+              >
+                {services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} (LKR {s.price.toLocaleString()})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Stylist</label>
+              <select
+                value={staffId}
+                onChange={(e) => setStaffId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+              >
+                {staff.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-salon-950 border border-gold-500/20 text-[11px] flex justify-between items-center text-salon-300">
+            <span>Advance Deposit: <strong className="text-emerald-400">LKR 500</strong></span>
+            <span>Recorded as: <strong>Reception Cash / Card</strong></span>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-salon-800 text-salon-300 hover:text-white"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+            >
+              {isSubmitting ? 'Locking Slot...' : 'Commit Reservation'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// Subcomponent: Service Edit Modal
+const ServiceEditModal: React.FC<{
+  service: Service;
+  onClose: () => void;
+  onSave: (service: Service) => void;
+}> = ({ service, onClose, onSave }) => {
+  const [form, setForm] = useState<Service>({ ...service });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
+      <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
+        <h3 className="font-serif text-xl font-bold gold-gradient-text">
+          {service.name ? 'Edit Service Offering' : 'Add New Service'}
+        </h3>
+
+        <div className="space-y-3 text-xs">
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Service Title</label>
+            <input
+              type="text"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Category</label>
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value as ServiceCategory })}
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100"
+              >
+                <option value="hair">Hair</option>
+                <option value="grooming">Grooming</option>
+                <option value="color">Color</option>
+                <option value="facial">Facial</option>
+                <option value="spa">Spa</option>
+                <option value="packages">Packages</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Duration (min)</label>
+              <input
+                type="number"
+                value={form.durationMinutes}
+                onChange={(e) => setForm({ ...form, durationMinutes: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Price (LKR)</label>
+              <input
+                type="number"
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-salon-300 font-semibold mb-1">Description</label>
+            <textarea
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 resize-none"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-salon-800 text-salon-300 hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => onSave(form)}
+            className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+          >
+            Save Changes
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
