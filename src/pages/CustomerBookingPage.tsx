@@ -3,16 +3,16 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Service, StaffMember, ServiceCategory, Tenant } from '../types';
 import { bookingService } from '../services/bookingService';
 import { BookingModal } from '../components/booking/BookingModal';
-import { 
-  Calendar, 
-  Clock, 
-  Star, 
-  MessageCircle, 
-  ChevronRight, 
-  MapPin, 
-  Phone, 
-  CreditCard, 
-  CheckCircle2, 
+import {
+  Calendar,
+  Clock,
+  Star,
+  MessageCircle,
+  ChevronRight,
+  MapPin,
+  Phone,
+  CreditCard,
+  CheckCircle2,
   Crown,
   Sparkles,
   Scissors,
@@ -84,10 +84,10 @@ export const CustomerBookingPage: React.FC = () => {
 
   return (
     <div className="min-h-[calc(100vh-70px)] space-y-12 pb-24 sm:pb-20 animate-fade-in">
-      
+
       {/* 1. HERO SECTION: CLEAN, ELEGANT, DIRECT */}
       <section className="pt-8 sm:pt-12 px-4 max-w-2xl mx-auto text-center space-y-5">
-        
+
         {/* Salon Logo */}
         {currentTenant.logoUrl && (
           <div className="relative mx-auto w-28 sm:w-32 h-28 sm:h-32 group">
@@ -231,11 +231,10 @@ export const CustomerBookingPage: React.FC = () => {
                     <h3 className="font-serif text-base font-bold text-slate-100 group-hover:text-gold-200 transition-colors truncate">
                       {member.name}
                     </h3>
-                    <span className={`text-[9px] px-2 py-0.5 rounded-full font-semibold border ${
-                      member.gender === 'female' 
-                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' 
+                    <span className={`text-[9px] px-2 py-0.5 rounded-full font-semibold border ${member.gender === 'female'
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                         : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                    }`}>
+                      }`}>
                       {member.gender === 'female' ? 'Female Stylist' : 'Male Stylist'}
                     </span>
                   </div>
@@ -280,11 +279,10 @@ export const CustomerBookingPage: React.FC = () => {
               <button
                 key={cat.key}
                 onClick={() => setActiveCategoryKey(cat.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
-                  activeCategoryKey === cat.key
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${activeCategoryKey === cat.key
                     ? 'bg-gold-500 text-salon-950 font-bold shadow-glow-gold'
                     : 'bg-salon-900 text-salon-400 hover:text-white border border-salon-800'
-                }`}
+                  }`}
               >
                 {cat.label}
               </button>
@@ -358,15 +356,17 @@ export const CustomerBookingPage: React.FC = () => {
       </section>
 
       {/* 5. MOBILE QUICK STICKY BAR */}
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 p-3 bg-salon-950/90 backdrop-blur-lg border-t border-salon-800">
-        <button
-          onClick={() => handleOpenBooking()}
-          className="w-full py-3.5 px-4 rounded-2xl gold-gradient-button text-salon-950 font-bold text-sm shadow-glow-gold flex items-center justify-center gap-2"
-        >
-          <Calendar className="w-4 h-4" />
-          <span>Book an Appointment</span>
-        </button>
-      </div>
+      {!isModalOpen && (
+        <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 p-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] bg-salon-950/90 backdrop-blur-lg border-t border-salon-800">
+          <button
+            onClick={() => handleOpenBooking()}
+            className="w-full py-3.5 px-4 rounded-2xl gold-gradient-button text-salon-950 font-bold text-sm shadow-glow-gold flex items-center justify-center gap-2"
+          >
+            <Calendar className="w-4 h-4" />
+            <span>Book an Appointment</span>
+          </button>
+        </div>
+      )}
 
       {/* POPUP BOOKING WIZARD MODAL */}
       <BookingModal
