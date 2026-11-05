@@ -1,4 +1,4 @@
-export type ServiceCategory = 'hair' | 'grooming' | 'facial' | 'spa' | 'color' | 'packages';
+export type ServiceCategory = 'bridal' | 'hair' | 'grooming' | 'facial' | 'spa' | 'color' | 'packages';
 
 export interface Service {
   id: string;
@@ -30,6 +30,7 @@ export interface StaffMember {
   tenantId?: string;
   name: string;
   title: string;
+  gender?: 'female' | 'male';
   avatarUrl?: string;
   specialties: string[];
   rating: number;

@@ -822,7 +822,18 @@ export const AdminDashboardPage: React.FC = () => {
                     className="w-14 h-14 rounded-full object-cover border border-gold-500/30"
                   />
                   <div>
-                    <h3 className="font-serif text-base font-bold text-slate-100">{st.name}</h3>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-serif text-base font-bold text-slate-100">{st.name}</h3>
+                      {st.gender && (
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                          st.gender === 'female' 
+                            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' 
+                            : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                        }`}>
+                          {st.gender === 'female' ? 'Female' : 'Male'}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-gold-400">{st.title}</p>
                     <p className="text-[11px] text-salon-400 mt-0.5">Rating: ★ {st.rating} ({st.reviewCount} reviews)</p>
                   </div>
@@ -1248,6 +1259,7 @@ const ServiceEditModal: React.FC<{
                 onChange={(e) => setForm({ ...form, category: e.target.value as ServiceCategory })}
                 className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100"
               >
+                <option value="bridal">Bridal & Weddings</option>
                 <option value="hair">Hair</option>
                 <option value="grooming">Grooming</option>
                 <option value="color">Color</option>

@@ -56,7 +56,7 @@ export const CustomerLookupPage: React.FC = () => {
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Phone (e.g. 555-234-5678) or Ref ID"
+          placeholder="Phone (e.g. 077 234 5678) or Booking Ref ID"
           className="w-full pl-4 pr-20 py-3 rounded-2xl bg-salon-900 border border-salon-700 text-slate-100 placeholder-salon-500 text-xs focus:outline-none focus:border-gold-400"
         />
         <button

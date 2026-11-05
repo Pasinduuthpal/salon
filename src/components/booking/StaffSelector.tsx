@@ -88,9 +88,20 @@ export const StaffSelector: React.FC<StaffSelectorProps> = ({
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-1">
                     <div>
-                      <h3 className="font-serif text-lg font-bold text-slate-100 group-hover:text-gold-200 transition-colors">
-                        {member.name}
-                      </h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-serif text-lg font-bold text-slate-100 group-hover:text-gold-200 transition-colors">
+                          {member.name}
+                        </h3>
+                        {member.gender && (
+                          <span className={`text-[9px] px-2 py-0.5 rounded-full font-semibold border ${
+                            member.gender === 'female'
+                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                              : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                          }`}>
+                            {member.gender === 'female' ? 'Female Stylist' : 'Male Stylist'}
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-gold-400/90 font-medium">
                         {member.title}
                       </p>

@@ -61,113 +61,55 @@ export const App: React.FC = () => {
             onClose={() => setIsGlobalModalOpen(false)}
           />
 
-          {/* Luxury Platform Footer */}
-          <footer className="border-t border-salon-800 bg-salon-950/90 text-xs text-salon-400 mt-20">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+          {/* Minimal Luxury Footer */}
+          <footer className="border-t border-salon-800/80 bg-salon-950 text-xs text-salon-400 mt-16">
+            <div className="max-w-4xl mx-auto px-4 py-8">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-6 text-center sm:text-left">
                 
-                {/* Salon Platform Info */}
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-serif text-2xl font-bold gold-gradient-text">AURA</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-gold-500/10 text-gold-300 border border-gold-500/30 font-semibold">
-                      MULTI-TENANT SAAS
-                    </span>
+                {/* Salon Info */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-center sm:justify-start gap-2">
+                    <span className="font-serif text-lg font-bold gold-gradient-text">SALON THARUNYA</span>
                   </div>
-                  <p className="text-salon-400 text-xs leading-relaxed">
-                    Empowering premier salons with dynamic booking links, Google Auth Custom Claims role authorization, PayHere upfront deposits, and collision-free slot locks.
+                  <p className="text-salon-400 text-xs">
+                    Beauty, Hair & Bridal Salon • No. 452, Galle Road, Colombo 03
+                  </p>
+                  <p className="text-[11px] text-salon-500">
+                    Direct Appointments: <a href="tel:+94779876543" className="text-gold-400/90 hover:underline">+94 77 987 6543</a>
                   </p>
                 </div>
 
-                {/* Sample Tenants */}
-                <div className="space-y-2.5">
-                  <h4 className="font-bold text-slate-200 uppercase tracking-wider text-[11px]">
-                    Featured Salon Portals
-                  </h4>
-                  <ul className="space-y-1.5 text-xs">
-                    <li>
-                      <Link to="/book/royal-salon" className="hover:text-gold-300 transition-colors flex items-center gap-1">
-                        <span>✦ Royal Salon Colombo</span>
-                        <span className="text-[10px] text-gold-400/80">(500 LKR Dep.)</span>
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/book/aurora-spa" className="hover:text-gold-300 transition-colors flex items-center gap-1">
-                        <span>✦ Aurora Spa & Wellness</span>
-                        <span className="text-[10px] text-emerald-400/80">(No Deposit)</span>
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/book/glamour-barber" className="hover:text-gold-300 transition-colors flex items-center gap-1">
-                        <span>✦ Glamour Barber Studio</span>
-                        <span className="text-[10px] text-gold-400/80">(500 LKR Dep.)</span>
-                      </Link>
-                    </li>
-                  </ul>
-                </div>
-
-                {/* Concierge & PayHere Payments */}
-                <div className="space-y-2.5">
-                  <h4 className="font-bold text-slate-200 uppercase tracking-wider text-[11px]">
-                    Payments & Security
-                  </h4>
-                  <div className="flex items-center gap-2 text-salon-400">
-                    <Phone className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>+94 (11) 234-5678</span>
-                  </div>
-                  <div className="flex items-center gap-2 text-salon-400">
-                    <Mail className="w-3.5 h-3.5 text-gold-400" />
-                    <span>support@aurasalon.lk</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-semibold">
-                    <span>Google Auth & Custom Claims Active</span>
-                  </div>
-                </div>
-
-                {/* Navigation Quick Links */}
-                <div className="space-y-2.5">
-                  <h4 className="font-bold text-slate-200 uppercase tracking-wider text-[11px]">
-                    System Navigation
-                  </h4>
-                  <ul className="space-y-1.5">
-                    <li>
-                      <button
-                        onClick={() => setIsGlobalModalOpen(true)}
-                        className="hover:text-gold-300 transition-colors text-gold-400 font-semibold"
-                      >
-                        ✦ Quick Book (Modal)
-                      </button>
-                    </li>
-                    <li>
-                      <Link to="/lookup" className="hover:text-gold-300 transition-colors">
-                        Customer Booking Lookup
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/admin" className="hover:text-gold-300 transition-colors flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-gold-400" />
-                        <span>Salon Owner Admin</span>
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/super-admin" className="hover:text-purple-300 transition-colors flex items-center gap-1 text-purple-400 font-semibold">
-                        <Building2 className="w-3.5 h-3.5" />
-                        <span>Master SaaS Super Admin</span>
-                      </Link>
-                    </li>
-                    <li>
-                      <Link to="/login" className="hover:text-gold-300 transition-colors flex items-center gap-1">
-                        <span>Sign In / Role Manager</span>
-                      </Link>
-                    </li>
-                  </ul>
+                {/* Quick Navigation Links */}
+                <div className="flex items-center gap-4 text-xs">
+                  <button
+                    onClick={() => setIsGlobalModalOpen(true)}
+                    className="hover:text-gold-300 transition-colors text-gold-400 font-semibold"
+                  >
+                    Book Now
+                  </button>
+                  <span>•</span>
+                  <Link to="/lookup" className="hover:text-gold-300 transition-colors">
+                    My Bookings
+                  </Link>
+                  <span>•</span>
+                  <Link to="/admin" className="hover:text-gold-300 transition-colors text-salon-500 hover:text-salon-300">
+                    Staff Portal
+                  </Link>
                 </div>
 
               </div>
 
-              <div className="mt-10 pt-6 border-t border-salon-800/80 flex flex-wrap items-center justify-between gap-4 text-[11px] text-salon-500">
-                <p>© {new Date().getFullYear()} AURA Multi-Tenant Salon SaaS. Powered by Cloud Firestore Multi-Tenancy & PayHere Sri Lanka.</p>
-                <p>Firebase Auth Custom Claims Role Protection • Tamper-proof JWT Authorization</p>
+              <div className="mt-6 pt-4 border-t border-salon-800/50 flex flex-wrap items-center justify-between gap-2 text-[11px] text-salon-500">
+                <p>© {new Date().getFullYear()} Salon Tharunya. All rights reserved.</p>
+                <div className="flex items-center gap-3">
+                  <Link to="/login" className="hover:text-salon-400 transition-colors">
+                    Demo Sign In
+                  </Link>
+                  <span>•</span>
+                  <Link to="/super-admin" className="hover:text-purple-400 transition-colors text-salon-600 hover:text-purple-300">
+                    SaaS Console
+                  </Link>
+                </div>
               </div>
             </div>
           </footer>

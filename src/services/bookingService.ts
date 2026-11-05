@@ -29,18 +29,18 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
-// Local Storage Keys (v3 for Multi-Tenancy + PayHere)
-const STORAGE_TENANTS_KEY = 'aura_salon_tenants_v3';
-const STORAGE_ACTIVE_TENANT_KEY = 'aura_salon_active_tenant_v3';
-const STORAGE_SERVICES_KEY = 'aura_salon_services_v3';
-const STORAGE_STAFF_KEY = 'aura_salon_staff_v3';
-const STORAGE_APPOINTMENTS_KEY = 'aura_salon_appointments_v3';
-const STORAGE_LOCKS_KEY = 'aura_salon_locks_v3';
-const STORAGE_PAYOUTS_KEY = 'aura_salon_payouts_v3';
+// Local Storage Keys (v4 for Salon Tharunya + Multi-Tenancy + PayHere)
+const STORAGE_TENANTS_KEY = 'tharunya_salon_tenants_v4';
+const STORAGE_ACTIVE_TENANT_KEY = 'tharunya_salon_active_tenant_v4';
+const STORAGE_SERVICES_KEY = 'tharunya_salon_services_v4';
+const STORAGE_STAFF_KEY = 'tharunya_salon_staff_v4';
+const STORAGE_APPOINTMENTS_KEY = 'tharunya_salon_appointments_v4';
+const STORAGE_LOCKS_KEY = 'tharunya_salon_locks_v4';
+const STORAGE_PAYOUTS_KEY = 'tharunya_salon_payouts_v4';
 
 class BookingService {
   private tenants: Tenant[] = [];
-  private activeTenantId: string = 'royal-salon';
+  private activeTenantId: string = 'salon-tharunya';
   private services: Service[] = [];
   private staff: StaffMember[] = [];
   private appointments: Appointment[] = [];
@@ -57,11 +57,16 @@ class BookingService {
       const storedTenants = localStorage.getItem(STORAGE_TENANTS_KEY);
       this.tenants = storedTenants ? JSON.parse(storedTenants) : INITIAL_TENANTS;
 
+      // Always ensure salon-tharunya is present
+      if (!this.tenants.some((t) => t.id === 'salon-tharunya')) {
+        this.tenants = INITIAL_TENANTS;
+      }
+
       const storedActiveTenant = localStorage.getItem(STORAGE_ACTIVE_TENANT_KEY);
       if (storedActiveTenant && this.tenants.some((t) => t.id === storedActiveTenant)) {
         this.activeTenantId = storedActiveTenant;
       } else {
-        this.activeTenantId = this.tenants[0]?.id || 'royal-salon';
+        this.activeTenantId = this.tenants[0]?.id || 'salon-tharunya';
       }
 
       const storedServices = localStorage.getItem(STORAGE_SERVICES_KEY);
@@ -80,8 +85,8 @@ class BookingService {
       this.payouts = storedPayouts ? JSON.parse(storedPayouts) : [
         {
           id: 'payout_1',
-          tenantId: 'royal-salon',
-          tenantName: 'Royal Crown Haute Salon',
+          tenantId: 'salon-tharunya',
+          tenantName: 'Salon Tharunya',
           amount: 5000,
           status: 'processed',
           processedAt: new Date(Date.now() - 7 * 86400000).toISOString(),
@@ -91,7 +96,7 @@ class BookingService {
       ];
     } catch (e) {
       this.tenants = INITIAL_TENANTS;
-      this.activeTenantId = 'royal-salon';
+      this.activeTenantId = 'salon-tharunya';
       this.services = INITIAL_SERVICES;
       this.staff = INITIAL_STAFF;
       this.appointments = INITIAL_APPOINTMENTS;
@@ -758,7 +763,7 @@ class BookingService {
     const deposit = appointmentDetails.depositAmount ?? appointmentDetails.advanceAmount ?? 0;
     const priceText = appointmentDetails.servicePrice ? `LKR ${appointmentDetails.servicePrice.toLocaleString()}` : '';
     const balance = appointmentDetails.remainingBalance ?? (appointmentDetails.servicePrice ? Math.max(0, appointmentDetails.servicePrice - deposit) : undefined);
-    const salonName = appointmentDetails.tenantName || 'AURA Salon';
+    const salonName = appointmentDetails.tenantName || 'Salon Tharunya';
 
     const message = `✨ *${salonName.toUpperCase()} RESERVATION*\n\n` +
       `Hello ${appointmentDetails.customerName},\n` +
@@ -772,14 +777,14 @@ class BookingService {
       (appointmentDetails.transactionId ? `🧾 *Txn:* ${appointmentDetails.transactionId}\n\n` : '\n') +
       `Thank you for booking with ${salonName}.`;
 
-    return `https://wa.me/${cleanPhone || '94771234567'}?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/${cleanPhone || '94779876543'}?text=${encodeURIComponent(message)}`;
   }
 
   public downloadCalendarIcs(appt: Appointment) {
     const startTime = new Date(appt.startTime);
     const endTime = new Date(appt.endTime);
     const tenant = this.getTenantById(appt.tenantId || this.activeTenantId);
-    const salonName = tenant?.name || 'AURA Haute Salon';
+    const salonName = tenant?.name || 'Salon Tharunya';
 
     const formatDate = (date: Date) => {
       return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
@@ -792,7 +797,7 @@ class BookingService {
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       'BEGIN:VEVENT',
-      `UID:${appt.id}@aurasalon.com`,
+      `UID:${appt.id}@salontharunya.lk`,
       `DTSTAMP:${formatDate(new Date())}`,
       `DTSTART:${formatDate(startTime)}`,
       `DTEND:${formatDate(endTime)}`,

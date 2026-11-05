@@ -179,10 +179,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let resolvedTenantId = tenantId;
 
     if (role === 'salon_owner') {
-      resolvedTenantId = tenantId || 'royal-salon';
-      mockName = 'Nimal Perera (Royal Salon Owner)';
-      mockEmail = 'owner@royalsalon.lk';
-      mockPhoto = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80';
+      resolvedTenantId = tenantId || 'salon-tharunya';
+      mockName = 'Tharunya Jayasuriya (Salon Owner)';
+      mockEmail = 'owner@salontharunya.lk';
+      mockPhoto = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80';
       bookingService.setActiveTenant(resolvedTenantId);
     } else if (role === 'customer') {
       resolvedTenantId = null;

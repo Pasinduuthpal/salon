@@ -419,7 +419,7 @@ export const SuperAdminPortal: React.FC = () => {
       {showAssignOwnerModal && (
         <AssignOwnerModal
           tenants={tenants}
-          initialTenantId={selectedTenantForOwner?.id || tenants[0]?.id || 'royal-salon'}
+          initialTenantId={selectedTenantForOwner?.id || tenants[0]?.id || 'salon-tharunya'}
           onClose={() => setShowAssignOwnerModal(false)}
           onSuccess={(email, tenantId) => {
             setShowAssignOwnerModal(false);

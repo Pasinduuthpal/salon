@@ -9,12 +9,13 @@ interface ServiceSelectorProps {
 }
 
 const CATEGORIES: { key: ServiceCategory | 'all'; label: string }[] = [
-  { key: 'all', label: 'All Experiences' },
+  { key: 'all', label: 'All Services' },
+  { key: 'bridal', label: '✦ Bridal & Makeover' },
   { key: 'hair', label: 'Hair & Styling' },
-  { key: 'grooming', label: 'Beard & Barber' },
-  { key: 'color', label: 'Color & Balayage' },
+  { key: 'color', label: 'Color & Highlights' },
   { key: 'facial', label: 'Facial Esthetics' },
   { key: 'spa', label: 'Head Spa & Scalp' },
+  { key: 'grooming', label: 'Beard & Grooming' },
   { key: 'packages', label: 'VIP Packages' },
 ];
 

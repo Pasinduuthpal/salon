@@ -1,19 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Service, StaffMember, TimeSlot, ReservationResult, Tenant } from '../../types';
 import { bookingService } from '../../services/bookingService';
-import { 
-  X, 
-  Sparkles, 
-  Clock, 
-  Calendar as CalendarIcon, 
-  User, 
-  Phone, 
-  Check, 
-  ArrowRight, 
-  ArrowLeft, 
-  ShieldCheck, 
-  MessageCircle, 
-  Copy, 
+import {
+  X,
+  Sparkles,
+  Clock,
+  Calendar as CalendarIcon,
+  User,
+  Phone,
+  Check,
+  ArrowRight,
+  ArrowLeft,
+  ShieldCheck,
+  MessageCircle,
+  Copy,
   AlertCircle,
   CreditCard,
   Lock,
@@ -51,7 +51,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   // Selections
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [selectedStaffId, setSelectedStaffId] = useState<string>('any');
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date>(() => {
+    const d = new Date();
+    return d.getHours() >= 18 ? addDays(d, 1) : d;
+  });
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [selectedTimeIso, setSelectedTimeIso] = useState<string | null>(null);
 
@@ -245,495 +248,554 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   const whatsAppLink = confirmation && confirmation.confirmationId && selectedService && selectedTimeIso
     ? bookingService.buildWhatsAppChatLink(customerPhone, {
-        customerName,
-        serviceName: selectedService.name,
-        staffName: confirmation.staffName || 'Master Specialist',
-        startTimeIso: confirmation.scheduledStart || selectedTimeIso,
-        confirmationId: confirmation.confirmationId,
-        servicePrice: selectedService.price,
-        depositAmount,
-        advanceAmount: depositAmount,
-        remainingBalance: balanceDue,
-        transactionId: confirmation.advanceTransactionId,
-        tenantName: currentTenant.name,
-      })
+      customerName,
+      serviceName: selectedService.name,
+      staffName: confirmation.staffName || 'Master Specialist',
+      startTimeIso: confirmation.scheduledStart || selectedTimeIso,
+      confirmationId: confirmation.confirmationId,
+      servicePrice: selectedService.price,
+      depositAmount,
+      advanceAmount: depositAmount,
+      remainingBalance: balanceDue,
+      transactionId: confirmation.advanceTransactionId,
+      tenantName: currentTenant.name,
+    })
     : '#';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-salon-950/85 backdrop-blur-md animate-fade-in">
-      
-      {/* Modal / Bottom Sheet */}
-      <div 
-        className="w-full sm:max-w-lg max-h-[92vh] sm:max-h-[88vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-salon-900 border-t sm:border border-gold-500/30 text-slate-100 shadow-2xl overflow-hidden animate-slide-up"
-        onClick={(e) => e.stopPropagation()}
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-3.5 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in"
+        onClick={onClose}
       >
-        <div className="sm:hidden w-12 h-1.5 bg-salon-700 rounded-full mx-auto mt-3 mb-1 shrink-0" />
 
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-salon-800 shrink-0">
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-gold-400" />
-            <span className="font-serif text-sm sm:text-base font-bold text-slate-100 truncate max-w-[260px]">
-              {currentTenant.name}
-            </span>
-          </div>
-
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-full text-salon-400 hover:text-white hover:bg-salon-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-          
-          {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {/* STEP 1: SERVICE SELECTION */}
-          {step === 1 && (
-            <div className="space-y-2">
-              {currentTenant.depositRequired ? (
-                <div className="p-2.5 rounded-xl bg-gold-500/10 border border-gold-500/25 text-xs text-gold-300 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 shrink-0 text-gold-400" />
-                  <span>Only an upfront <strong>LKR {currentTenant.depositAmount || 500} deposit (PayHere)</strong> is required to lock your appointment.</span>
-                </div>
-              ) : (
-                <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                  <span>Direct reservation: <strong>No upfront deposit required</strong> at this salon.</span>
-                </div>
-              )}
-
-              {services.map((srv) => {
-                const isSelected = selectedService?.id === srv.id;
-                return (
-                  <div
-                    key={srv.id}
-                    onClick={() => {
-                      setSelectedService(srv);
-                      setStep(2);
-                    }}
-                    className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${
-                      isSelected
-                        ? 'bg-gold-500/15 border-gold-400'
-                        : 'bg-salon-950/60 border-salon-800 hover:border-gold-500/30'
-                    }`}
-                  >
-                    <div className="min-w-0 pr-3">
-                      <h4 className="text-sm font-semibold text-slate-100 truncate">{srv.name}</h4>
-                      <div className="flex items-center gap-2 mt-0.5 text-xs text-salon-400">
-                        <span>{srv.durationMinutes} mins</span>
-                        <span>•</span>
-                        <span className="uppercase text-[10px] tracking-wider text-salon-500">{srv.category}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-serif text-base font-bold gold-gradient-text">
-                        LKR {srv.price.toLocaleString()}
+        {/* Centered Modal Card */}
+        <div
+          className="w-full max-w-lg max-h-[86vh] sm:max-h-[88vh] flex flex-col rounded-2xl sm:rounded-3xl bg-salon-900 border border-gold-500/40 text-slate-100 shadow-2xl overflow-hidden my-auto"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-salon-800 bg-salon-950/70 shrink-0">
+              <div className="flex items-center gap-2.5">
+                {currentTenant.logoUrl ? (
+                  <img
+                    src={currentTenant.logoUrl}
+                    alt={currentTenant.name}
+                    className="w-8 h-8 rounded-lg object-cover border border-gold-500/40 shrink-0"
+                  />
+                ) : (
+              <Building2 className="w-4 h-4 text-gold-400 shrink-0" />
+                )}
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-serif text-sm sm:text-base font-bold text-slate-100 truncate max-w-[240px]">
+                      {currentTenant.name}
+                    </span>
+                      <span className="text-[9px] text-gold-400 uppercase tracking-wider font-semibold -mt-0.5 truncate">
+                        {currentTenant.tagline || 'Beauty, Hair & Bridal Salon'}
                       </span>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center border ${
-                        isSelected ? 'bg-gold-500 border-gold-400 text-salon-950' : 'border-salon-700 text-transparent'
-                      }`}>
-                        <Check className="w-3 h-3 font-bold" />
-                      </div>
-                    </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* STEP 2: DATE & TIME */}
-          {step === 2 && selectedService && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-xl bg-salon-950/70 border border-salon-800 text-xs">
-                <div>
-                  <span className="text-slate-200 font-semibold">{selectedService.name}</span>
-                  <span className="text-salon-400 block text-[11px]">
-                    LKR {selectedService.price.toLocaleString()} • {selectedService.durationMinutes} mins
-                  </span>
                 </div>
+
                 <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="text-gold-400 hover:underline text-[11px] font-semibold"
+                  onClick={onClose}
+                  className="p-1.5 rounded-full text-salon-400 hover:text-white hover:bg-salon-800 transition-colors"
                 >
-                  Change
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 
-              {/* Date Scroller */}
-              <div>
-                <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-2">
-                  Select Date
-                </span>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                  {next14Days.map((d, i) => {
-                    const isSelected = isSameDay(d, selectedDate);
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setSelectedDate(d)}
-                        className={`flex flex-col items-center justify-center min-w-[56px] py-2 px-1 rounded-xl border text-xs transition-all shrink-0 ${
-                          isSelected
-                            ? 'bg-gold-500 text-salon-950 font-bold border-gold-400 shadow-glow-gold'
-                            : 'bg-salon-950 text-salon-300 border-salon-800 hover:border-gold-500/30'
-                        }`}
-                      >
-                        <span className="text-[9px] uppercase font-bold">
-                          {i === 0 ? 'Today' : format(d, 'EEE')}
-                        </span>
-                        <span className="text-sm font-bold my-0.5">{format(d, 'd')}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* Modal Scrollable Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
 
-              {/* Time Slots */}
-              <div>
-                <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-2">
-                  Select Time
-                </span>
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
 
-                {slots.length === 0 ? (
-                  <p className="text-xs text-salon-400 text-center py-4">No slots available on this date.</p>
-                ) : (
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                    {slots.map((s) => {
-                      if (!s.isAvailable) return null;
-                      const isSelected = selectedTimeIso === s.timeIso;
+                {/* STEP 1: SERVICE SELECTION */}
+                {step === 1 && (
+                  <div className="space-y-2">
+                    {currentTenant.depositRequired ? (
+                      <div className="p-2.5 rounded-xl bg-gold-500/10 border border-gold-500/25 text-xs text-gold-300 flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 shrink-0 text-gold-400" />
+                        <span>Only an upfront <strong>LKR {currentTenant.depositAmount || 500} deposit (PayHere)</strong> is required to lock your appointment.</span>
+                      </div>
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 flex items-center gap-2">
+                        <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                        <span>Direct reservation: <strong>No upfront deposit required</strong> at this salon.</span>
+                      </div>
+                    )}
+
+                    {services.map((srv) => {
+                      const isSelected = selectedService?.id === srv.id;
                       return (
-                        <button
-                          key={s.timeIso}
-                          type="button"
-                          onClick={() => setSelectedTimeIso(s.timeIso)}
-                          className={`py-2 px-1 rounded-xl text-xs font-semibold transition-all border text-center ${
-                            isSelected
-                              ? 'bg-gold-500 text-salon-950 border-gold-400 font-bold shadow-glow-gold'
-                              : 'bg-salon-950 text-slate-200 border-salon-800 hover:border-gold-500/40'
-                          }`}
+                        <div
+                          key={srv.id}
+                          onClick={() => {
+                            setSelectedService(srv);
+                            setStep(2);
+                          }}
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${isSelected
+                              ? 'bg-gold-500/15 border-gold-400'
+                              : 'bg-salon-950/60 border-salon-800 hover:border-gold-500/30'
+                            }`}
                         >
-                          {s.displayTime}
-                        </button>
+                          <div className="min-w-0 pr-3">
+                            <h4 className="text-sm font-semibold text-slate-100 truncate">{srv.name}</h4>
+                            <div className="flex items-center gap-2 mt-0.5 text-xs text-salon-400">
+                              <span>{srv.durationMinutes} mins</span>
+                              <span>•</span>
+                              <span className="uppercase text-[10px] tracking-wider text-salon-500">{srv.category}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="font-serif text-base font-bold gold-gradient-text">
+                              LKR {srv.price.toLocaleString()}
+                            </span>
+                            <div className={`w-5 h-5 rounded-full flex items-center justify-center border ${isSelected ? 'bg-gold-500 border-gold-400 text-salon-950' : 'border-salon-700 text-transparent'
+                              }`}>
+                              <Check className="w-3 h-3 font-bold" />
+                            </div>
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
                 )}
-              </div>
-            </div>
-          )}
 
-          {/* STEP 3: CLIENT DETAILS */}
-          {step === 3 && selectedService && selectedTimeIso && (
-            <div className="space-y-3.5">
-              <div className="p-3 rounded-xl bg-salon-950/70 border border-gold-500/25 text-xs flex justify-between items-center">
-                <div>
-                  <span className="text-slate-100 font-bold">{selectedService.name}</span>
-                  <span className="text-salon-400 block text-[11px]">
-                    {format(new Date(selectedTimeIso), 'EEE, MMM d')} at {format(new Date(selectedTimeIso), 'hh:mm a')}
-                  </span>
-                </div>
-                <div className="text-right">
-                  <span className="font-serif text-sm font-bold gold-gradient-text block">
-                    LKR {selectedService.price.toLocaleString()}
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-semibold">
-                    {currentTenant.depositRequired ? `Deposit: LKR ${currentTenant.depositAmount || 500}` : 'No Deposit'}
-                  </span>
-                </div>
-              </div>
+                {/* STEP 2: DATE & TIME */}
+                {step === 2 && selectedService && (
+                  <div className="space-y-4">
 
-              <div>
-                <label className="block text-xs font-semibold text-salon-300 mb-1">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. Ruwan Wickramasinghe"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm focus:outline-none focus:border-gold-400"
-                />
-              </div>
+                      {/* Selected Service Banner */}
+                      <div className="flex items-center justify-between p-3 rounded-xl bg-salon-950/80 border border-gold-500/25 text-xs">
+                        <div>
+                            <span className="text-slate-100 font-bold">{selectedService.name}</span>
+                            <span className="text-salon-400 block text-[11px] mt-0.5">
+                              LKR {selectedService.price.toLocaleString()} • {selectedService.durationMinutes} mins
+                            </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setStep(1)}
+                          className="text-gold-400 hover:text-gold-300 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-salon-900 border border-salon-750"
+                        >
+                          Change
+                        </button>
+                      </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-salon-300 mb-1">
-                  WhatsApp Mobile Number
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="e.g. +94 77 123 4567"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm focus:outline-none focus:border-gold-400"
-                />
-              </div>
+                      {/* Stylist Toggle (2 Specialists) */}
+                      {staff.length > 0 && (
+                        <div>
+                          <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-1.5">
+                            Choose Specialist
+                          </span>
+                          <div className="grid grid-cols-3 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedStaffId('any')}
+                              className={`py-2 px-1.5 rounded-xl text-xs font-semibold border transition-all text-center truncate ${selectedStaffId === 'any'
+                                  ? 'bg-gold-500 text-salon-950 border-gold-400 font-bold shadow-glow-gold'
+                                  : 'bg-salon-950 text-salon-400 border-salon-800 hover:text-white'
+                                }`}
+                            >
+                              Any Stylist
+                            </button>
+                            {staff.map((st) => (
+                              <button
+                                key={st.id}
+                                type="button"
+                                onClick={() => setSelectedStaffId(st.id)}
+                                className={`py-2 px-1.5 rounded-xl text-xs font-semibold border transition-all text-center truncate ${selectedStaffId === st.id
+                                    ? 'bg-gold-500 text-salon-950 border-gold-400 font-bold shadow-glow-gold'
+                                    : 'bg-salon-950 text-salon-300 border-salon-800 hover:text-white'
+                                  }`}
+                              >
+                                {st.name.split(' ')[0]} ({st.gender === 'female' ? 'F' : 'M'})
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
-              <div>
-                <label className="block text-xs font-semibold text-salon-300 mb-1">
-                  Email Address (For PayHere Receipt)
-                </label>
-                <input
-                  type="email"
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="customer@gmail.com"
-                  className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
-                />
-              </div>
+                      {/* Date Scroller */}
+                      <div>
+                        <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-2">
+                          Select Date
+                        </span>
+                          <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 scrollbar-none">
+                            {next14Days.map((d, i) => {
+                              const isSelected = isSameDay(d, selectedDate);
+                              return (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  onClick={() => setSelectedDate(d)}
+                                  className={`flex flex-col items-center justify-center min-w-[56px] py-2 px-1 rounded-xl border text-xs transition-all shrink-0 ${isSelected
+                                      ? 'bg-gold-500 text-salon-950 font-bold border-gold-400 shadow-glow-gold'
+                                      : 'bg-salon-950 text-salon-300 border-salon-800 hover:border-gold-500/30'
+                                    }`}
+                                >
+                                  <span className="text-[9px] uppercase font-bold">
+                                    {i === 0 ? 'Today' : format(d, 'EEE')}
+                                  </span>
+                                  <span className="text-sm font-bold my-0.5">{format(d, 'd')}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-salon-300 mb-1">
-                  Styling Notes / Preferences (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={customerNotes}
-                  onChange={(e) => setCustomerNotes(e.target.value)}
-                  placeholder="e.g. Sensitive skin, organic products preferred"
-                  className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
-                />
-              </div>
-            </div>
-          )}
+                        {/* Time Slots */}
+                        <div>
+                          <span className="text-xs text-salon-300 font-semibold uppercase tracking-wider block mb-2">
+                            Select Time
+                          </span>
 
-          {/* STEP 4: PAYMENT / DEPOSIT CONFIRMATION */}
-          {step === 4 && selectedService && selectedTimeIso && (
-            <div className="space-y-4">
-              
-              {/* Pricing Breakdown Card */}
-              <div className="p-4 rounded-2xl bg-salon-950/80 border border-gold-500/30 space-y-2.5">
-                <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
-                  <span className="text-salon-300">Service Offering</span>
-                  <span className="font-semibold text-slate-100">{selectedService.name}</span>
-                </div>
-
-                <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
-                  <span className="text-salon-300">Total Service Fee</span>
-                  <span className="font-bold text-slate-100">LKR {selectedService.price.toLocaleString()}</span>
-                </div>
-
-                {/* Optional Deposit Selector if Salon offers it */}
-                <div className="p-3 rounded-xl bg-salon-900/90 border border-salon-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-slate-200 block">Upfront Deposit via PayHere</span>
-                      <span className="text-[11px] text-salon-400">Guarantees your slot & eliminates waiting</span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={optToPayDeposit}
-                      onChange={(e) => setOptToPayDeposit(e.target.checked)}
-                      className="w-4 h-4 accent-gold-500 cursor-pointer"
-                    />
-                  </div>
-
-                  {optToPayDeposit && (
-                    <div className="flex items-center justify-between pt-2 border-t border-salon-800 text-xs">
-                      <span className="text-gold-300 font-bold flex items-center gap-1">
-                        <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-                        Deposit to Pay Now:
-                      </span>
-                      <span className="font-serif text-base font-bold gold-gradient-text">
-                        LKR {(currentTenant.depositAmount || 500).toLocaleString()}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-salon-400">Balance Due at Salon Counter:</span>
-                  <span className="font-bold text-gold-200">
-                    LKR {balanceDue.toLocaleString()}
-                  </span>
-                </div>
-              </div>
-
-              {/* PayHere Gateway Banner */}
-              {depositAmount > 0 ? (
-                <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 text-xs space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-gold-400" />
-                      <span className="font-bold text-slate-200">Unified PayHere Gateway</span>
-                    </div>
-                    <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30 flex items-center gap-1">
-                      <Lock className="w-3 h-3" />
-                      <span>Cards / Genie / FriMi / Web</span>
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-salon-400 leading-relaxed">
-                    Clicking below launches the official PayHere Sri Lanka payment dialog. Your appointment slot is held in isolation for 15 minutes during transaction processing.
-                  </p>
-                </div>
-              ) : (
-                <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-1 text-emerald-300">
-                  <div className="flex items-center gap-1.5 font-bold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>Direct Confirmation (No Advance Required)</span>
-                  </div>
-                  <p className="text-[11px] text-salon-400">
-                    Pay the full amount of LKR {selectedService.price.toLocaleString()} when you arrive at {currentTenant.name}.
-                  </p>
-                </div>
-              )}
-
-            </div>
-          )}
-
-          {/* STEP 5: CONFIRMED RECEIPT */}
-          {step === 5 && confirmation && selectedService && selectedTimeIso && (
-            <div className="text-center space-y-4 py-2 animate-fade-in">
-              <div className="w-14 h-14 rounded-full gold-gradient-bg mx-auto flex items-center justify-center text-salon-950 shadow-glow-gold">
-                <Check className="w-7 h-7 stroke-[3]" />
-              </div>
-
-              <div>
-                <h3 className="font-serif text-xl sm:text-2xl font-bold gold-gradient-text">
-                  Appointment Locked!
-                </h3>
-                <p className="text-xs text-salon-300 mt-1">
-                  {format(new Date(selectedTimeIso), 'EEEE, MMMM d')} at {format(new Date(selectedTimeIso), 'hh:mm a')}
-                </p>
-                <span className="text-xs text-gold-400 font-semibold block mt-0.5">
-                  at {currentTenant.name}
-                </span>
-              </div>
-
-              {/* Receipt Details Card */}
-              <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-2 text-left">
-                <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                  <span className="text-salon-400">Confirmation Code:</span>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono font-bold text-gold-300">{confirmation.confirmationId}</span>
-                    <button onClick={handleCopyRef} className="p-1 rounded bg-salon-800 text-salon-300">
-                      {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                  <span className="text-salon-400">Advance Deposit Status:</span>
-                  <span className="font-bold text-emerald-400 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {depositAmount > 0 ? `LKR ${depositAmount} (Paid via PayHere)` : 'Direct Booking (No Deposit)'}
-                  </span>
-                </div>
-
-                <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-salon-400 font-medium">Balance Payable at Counter:</span>
-                  <span className="font-bold text-gold-200">LKR {balanceDue.toLocaleString()}</span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-2 pt-1">
-                <a
-                  href={whatsAppLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-glow-emerald transition-all"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>Open WhatsApp Confirmation Receipt</span>
-                </a>
-
-                <button
-                  onClick={onClose}
-                  className="w-full py-2.5 px-4 rounded-xl bg-salon-800 hover:bg-salon-700 text-slate-300 text-xs font-semibold transition-colors"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          )}
-
-        </div>
-
-        {/* Modal Footer / Navigation Buttons */}
-        {step < 5 && (
-          <div className="flex items-center justify-between px-5 py-3.5 border-t border-salon-800 bg-salon-950/80 shrink-0">
-            {step > 1 ? (
-              <button
-                type="button"
-                onClick={() => setStep((prev) => (prev - 1) as any)}
-                className="flex items-center gap-1 text-xs text-salon-400 hover:text-white px-3 py-2 rounded-xl bg-salon-900 border border-salon-800 transition-colors"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back</span>
-              </button>
-            ) : <div />}
-
-            {step === 1 && (
-              <button
-                type="button"
-                disabled={!selectedService}
-                onClick={() => setStep(2)}
-                className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40"
-              >
-                Continue
-              </button>
-            )}
-
-            {step === 2 && (
-              <button
-                type="button"
-                disabled={!selectedTimeIso}
-                onClick={() => setStep(3)}
-                className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40"
-              >
-                Next
-              </button>
-            )}
-
-            {step === 3 && (
-              <button
-                type="button"
-                disabled={!customerName.trim() || !customerPhone.trim()}
-                onClick={() => setStep(4)}
-                className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40 flex items-center gap-1.5"
-              >
-                <span>Review & Pay</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {step === 4 && (
-              <button
-                type="button"
-                disabled={isSubmitting || isProcessingPayment}
-                onClick={handleProceedCheckout}
-                className="px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-glow-gold disabled:opacity-40 flex items-center gap-2"
-              >
-                {isProcessingPayment ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-salon-950 border-t-transparent rounded-full animate-spin" />
-                    <span>Connecting PayHere...</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{depositAmount > 0 ? `Pay LKR ${depositAmount} & Lock Slot` : 'Confirm Reservation'}</span>
-                  </>
+                {slots.filter((s) => s.isAvailable).length === 0 ? (
+                            <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 text-center space-y-2.5">
+                              <p className="text-xs text-salon-400">
+                                {isSameDay(selectedDate, new Date()) && new Date().getHours() >= 18
+                                  ? 'Salon hours for today are closed (Open 9:00 AM – 7:00 PM).'
+                                  : 'No available slots on this date.'}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedDate(addDays(selectedDate, 1))}
+                                className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
+                              >
+                                <span>Check Next Day ({format(addDays(selectedDate, 1), 'EEE, MMM d')})</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-0.5">
+                                  {slots.filter((s) => s.isAvailable).map((s) => {
+                                    const isSelected = selectedTimeIso === s.timeIso;
+                                    return (
+                                      <button
+                                        key={s.timeIso}
+                                        type="button"
+                                        onClick={() => setSelectedTimeIso(s.timeIso)}
+                                        className={`py-2 px-1 rounded-xl text-xs font-semibold transition-all border text-center ${isSelected
+                                            ? 'bg-gold-500 text-salon-950 border-gold-400 font-bold shadow-glow-gold'
+                                            : 'bg-salon-950 text-slate-200 border-salon-800 hover:border-gold-500/40'
+                                          }`}
+                                      >
+                                        {s.displayTime}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
                 )}
-              </button>
-            )}
-          </div>
-        )}
+                            </div>
+            </div>
+          )}
 
-      </div>
-    </div>
-  );
+                        {/* STEP 3: CLIENT DETAILS */}
+                        {step === 3 && selectedService && selectedTimeIso && (
+                          <div className="space-y-3.5">
+                            <div className="p-3 rounded-xl bg-salon-950/70 border border-gold-500/25 text-xs flex justify-between items-center">
+                              <div>
+                                <span className="text-slate-100 font-bold">{selectedService.name}</span>
+                                <span className="text-salon-400 block text-[11px]">
+                                  {format(new Date(selectedTimeIso), 'EEE, MMM d')} at {format(new Date(selectedTimeIso), 'hh:mm a')}
+                                </span>
+                              </div>
+                              <div className="text-right">
+                                <span className="font-serif text-sm font-bold gold-gradient-text block">
+                                  LKR {selectedService.price.toLocaleString()}
+                                </span>
+                                <span className="text-[10px] text-emerald-400 font-semibold">
+                                  {currentTenant.depositRequired ? `Deposit: LKR ${currentTenant.depositAmount || 500}` : 'No Deposit'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-salon-300 mb-1">
+                                Full Name
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={customerName}
+                                onChange={(e) => setCustomerName(e.target.value)}
+                                placeholder="e.g. Ruwan Wickramasinghe"
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm focus:outline-none focus:border-gold-400"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-salon-300 mb-1">
+                                WhatsApp Mobile Number
+                              </label>
+                              <input
+                                type="tel"
+                                required
+                                value={customerPhone}
+                                onChange={(e) => setCustomerPhone(e.target.value)}
+                                placeholder="e.g. +94 77 123 4567"
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-sm focus:outline-none focus:border-gold-400"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-salon-300 mb-1">
+                                Email Address (For PayHere Receipt)
+                              </label>
+                              <input
+                                type="email"
+                                value={customerEmail}
+                                onChange={(e) => setCustomerEmail(e.target.value)}
+                                placeholder="customer@gmail.com"
+                                className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-xs font-semibold text-salon-300 mb-1">
+                                Styling Notes / Preferences (Optional)
+                              </label>
+                              <input
+                                type="text"
+                                value={customerNotes}
+                                onChange={(e) => setCustomerNotes(e.target.value)}
+                                placeholder="e.g. Sensitive skin, organic products preferred"
+                                className="w-full px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* STEP 4: PAYMENT / DEPOSIT CONFIRMATION */}
+                        {step === 4 && selectedService && selectedTimeIso && (
+                          <div className="space-y-4">
+
+                            {/* Pricing Breakdown Card */}
+                            <div className="p-4 rounded-2xl bg-salon-950/80 border border-gold-500/30 space-y-2.5">
+                              <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
+                                <span className="text-salon-300">Service Offering</span>
+                                <span className="font-semibold text-slate-100">{selectedService.name}</span>
+                              </div>
+
+                              <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
+                                <span className="text-salon-300">Total Service Fee</span>
+                                <span className="font-bold text-slate-100">LKR {selectedService.price.toLocaleString()}</span>
+                              </div>
+
+                              {/* Optional Deposit Selector if Salon offers it */}
+                              <div className="p-3 rounded-xl bg-salon-900/90 border border-salon-800 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <div>
+                                    <span className="text-xs font-bold text-slate-200 block">Upfront Deposit via PayHere</span>
+                                    <span className="text-[11px] text-salon-400">Guarantees your slot & eliminates waiting</span>
+                                  </div>
+                                  <input
+                                    type="checkbox"
+                                    checked={optToPayDeposit}
+                                    onChange={(e) => setOptToPayDeposit(e.target.checked)}
+                                    className="w-4 h-4 accent-gold-500 cursor-pointer"
+                                  />
+                                </div>
+
+                                {optToPayDeposit && (
+                                  <div className="flex items-center justify-between pt-2 border-t border-salon-800 text-xs">
+                                    <span className="text-gold-300 font-bold flex items-center gap-1">
+                                      <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+                                      Deposit to Pay Now:
+                                    </span>
+                                    <span className="font-serif text-base font-bold gold-gradient-text">
+                                      LKR {(currentTenant.depositAmount || 500).toLocaleString()}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="flex items-center justify-between text-xs pt-1">
+                                <span className="text-salon-400">Balance Due at Salon Counter:</span>
+                                <span className="font-bold text-gold-200">
+                                  LKR {balanceDue.toLocaleString()}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* PayHere Gateway Banner */}
+                            {depositAmount > 0 ? (
+                              <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 text-xs space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <CreditCard className="w-4 h-4 text-gold-400" />
+                                    <span className="font-bold text-slate-200">Unified PayHere Gateway</span>
+                                  </div>
+                                  <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30 flex items-center gap-1">
+                                    <Lock className="w-3 h-3" />
+                                    <span>Cards / Genie / FriMi / Web</span>
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-salon-400 leading-relaxed">
+                                  Clicking below launches the official PayHere Sri Lanka payment dialog. Your appointment slot is held in isolation for 15 minutes during transaction processing.
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-1 text-emerald-300">
+                                <div className="flex items-center gap-1.5 font-bold">
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                                  <span>Direct Confirmation (No Advance Required)</span>
+                                </div>
+                                <p className="text-[11px] text-salon-400">
+                                  Pay the full amount of LKR {selectedService.price.toLocaleString()} when you arrive at {currentTenant.name}.
+                                </p>
+                              </div>
+                            )}
+
+                          </div>
+                        )}
+
+                        {/* STEP 5: CONFIRMED RECEIPT */}
+                        {step === 5 && confirmation && selectedService && selectedTimeIso && (
+                          <div className="text-center space-y-4 py-2 animate-fade-in">
+                            <div className="w-14 h-14 rounded-full gold-gradient-bg mx-auto flex items-center justify-center text-salon-950 shadow-glow-gold">
+                              <Check className="w-7 h-7 stroke-[3]" />
+                            </div>
+
+                            <div>
+                              <h3 className="font-serif text-xl sm:text-2xl font-bold gold-gradient-text">
+                                Appointment Locked!
+                              </h3>
+                              <p className="text-xs text-salon-300 mt-1">
+                                {format(new Date(selectedTimeIso), 'EEEE, MMMM d')} at {format(new Date(selectedTimeIso), 'hh:mm a')}
+                              </p>
+                              <span className="text-xs text-gold-400 font-semibold block mt-0.5">
+                                at {currentTenant.name}
+                              </span>
+                            </div>
+
+                            {/* Receipt Details Card */}
+                            <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-2 text-left">
+                              <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
+                                <span className="text-salon-400">Confirmation Code:</span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold text-gold-300">{confirmation.confirmationId}</span>
+                                  <button onClick={handleCopyRef} className="p-1 rounded bg-salon-800 text-salon-300">
+                                    {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
+                                <span className="text-salon-400">Advance Deposit Status:</span>
+                                <span className="font-bold text-emerald-400 flex items-center gap-1">
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  {depositAmount > 0 ? `LKR ${depositAmount} (Paid via PayHere)` : 'Direct Booking (No Deposit)'}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center justify-between pt-0.5">
+                                <span className="text-salon-400 font-medium">Balance Payable at Counter:</span>
+                                <span className="font-bold text-gold-200">LKR {balanceDue.toLocaleString()}</span>
+                              </div>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="space-y-2 pt-1">
+                              <a
+                                href={whatsAppLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-glow-emerald transition-all"
+                              >
+                                <MessageCircle className="w-4 h-4" />
+                                <span>Open WhatsApp Confirmation Receipt</span>
+                              </a>
+
+                              <button
+                                onClick={onClose}
+                                className="w-full py-2.5 px-4 rounded-xl bg-salon-800 hover:bg-salon-700 text-slate-300 text-xs font-semibold transition-colors"
+                              >
+                                Done
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                      </div>
+
+                      {/* Modal Footer / Navigation Buttons */}
+                      {step < 5 && (
+                        <div className="flex items-center justify-between px-5 py-3.5 border-t border-salon-800 bg-salon-950/80 shrink-0">
+                          {step > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => setStep((prev) => (prev - 1) as any)}
+                              className="flex items-center gap-1 text-xs text-salon-400 hover:text-white px-3 py-2 rounded-xl bg-salon-900 border border-salon-800 transition-colors"
+                            >
+                              <ArrowLeft className="w-3.5 h-3.5" />
+                              <span>Back</span>
+                            </button>
+                          ) : <div />}
+
+                          {step === 1 && (
+                            <button
+                              type="button"
+                              disabled={!selectedService}
+                              onClick={() => setStep(2)}
+                              className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40"
+                            >
+                              Continue
+                            </button>
+                          )}
+
+                          {step === 2 && (
+                            <button
+                              type="button"
+                              disabled={!selectedTimeIso}
+                              onClick={() => setStep(3)}
+                              className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40"
+                            >
+                              Next
+                            </button>
+                          )}
+
+                          {step === 3 && (
+                            <button
+                              type="button"
+                              disabled={!customerName.trim() || !customerPhone.trim()}
+                              onClick={() => setStep(4)}
+                              className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40 flex items-center gap-1.5"
+                            >
+                              <span>Review & Pay</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          {step === 4 && (
+                            <button
+                              type="button"
+                              disabled={isSubmitting || isProcessingPayment}
+                              onClick={handleProceedCheckout}
+                              className="px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-glow-gold disabled:opacity-40 flex items-center gap-2"
+                            >
+                              {isProcessingPayment ? (
+                                <>
+                                  <div className="w-3.5 h-3.5 border-2 border-salon-950 border-t-transparent rounded-full animate-spin" />
+                                  <span>Connecting PayHere...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Lock className="w-3.5 h-3.5" />
+                                  <span>{depositAmount > 0 ? `Pay LKR ${depositAmount} & Lock Slot` : 'Confirm Reservation'}</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                    </div>
+                  </div>
+                );
 };

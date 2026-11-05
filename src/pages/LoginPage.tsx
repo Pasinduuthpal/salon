@@ -251,14 +251,14 @@ export const LoginPage: React.FC = () => {
             </button>
 
             <button
-              onClick={() => handleSelectDemoRole('salon_owner', 'royal-salon')}
+              onClick={() => handleSelectDemoRole('salon_owner', 'salon-tharunya')}
               className="p-3 rounded-xl bg-gold-500/10 hover:bg-gold-500/20 border border-gold-500/40 text-gold-300 text-left transition-all active:scale-95 space-y-1"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold">Salon Owner</span>
                 <Scissors className="w-3.5 h-3.5 text-gold-400" />
               </div>
-              <p className="text-[10px] text-gold-400/80">Royal Salon Colombo</p>
+              <p className="text-[10px] text-gold-400/80">Salon Tharunya</p>
             </button>
 
             <button
