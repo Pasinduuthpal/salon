@@ -57,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenBookingModal }) => {
               )}
               <div className="flex flex-col">
                 <span className="font-serif text-base sm:text-lg font-bold tracking-wider gold-gradient-text uppercase">
-                  {activeTenant.name || 'SALON THARUNYA'}
+                  {activeTenant.name || 'SALON THARUNYA & ACADEMY'}
                 </span>
                 <span className="text-[9px] uppercase tracking-wider text-salon-400 font-semibold -mt-0.5 hidden sm:inline">
                   {activeTenant.tagline || 'Beauty, Hair & Bridal Salon'}

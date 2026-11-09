@@ -69,13 +69,13 @@ export const App: React.FC = () => {
                 {/* Salon Info */}
                 <div className="space-y-1">
                   <div className="flex items-center justify-center sm:justify-start gap-2">
-                    <span className="font-serif text-lg font-bold gold-gradient-text">SALON THARUNYA</span>
+                    <span className="font-serif text-lg font-bold gold-gradient-text">SALON THARUNYA & ACADEMY</span>
                   </div>
                   <p className="text-salon-400 text-xs">
-                    Beauty, Hair & Bridal Salon • No. 452, Galle Road, Colombo 03
+                    Beauty, Hair & Bridal Salon • <a href="https://maps.app.goo.gl/kY2PKu7NKHVrQysd7" target="_blank" rel="noopener noreferrer" className="hover:text-gold-300 underline underline-offset-2">No. 306/A 1, Nilpanagoda, Minuwangoda</a>
                   </p>
                   <p className="text-[11px] text-salon-500">
-                    Direct Appointments: <a href="tel:+94779876543" className="text-gold-400/90 hover:underline">+94 77 987 6543</a>
+                    Appointments & Inquiries: <a href="tel:+94742109036" className="text-gold-400/90 hover:underline">074 210 9036</a>
                   </p>
                 </div>
 

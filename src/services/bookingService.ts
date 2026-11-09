@@ -29,14 +29,14 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
-// Local Storage Keys (v4 for Salon Tharunya + Multi-Tenancy + PayHere)
-const STORAGE_TENANTS_KEY = 'tharunya_salon_tenants_v4';
-const STORAGE_ACTIVE_TENANT_KEY = 'tharunya_salon_active_tenant_v4';
-const STORAGE_SERVICES_KEY = 'tharunya_salon_services_v4';
-const STORAGE_STAFF_KEY = 'tharunya_salon_staff_v4';
-const STORAGE_APPOINTMENTS_KEY = 'tharunya_salon_appointments_v4';
-const STORAGE_LOCKS_KEY = 'tharunya_salon_locks_v4';
-const STORAGE_PAYOUTS_KEY = 'tharunya_salon_payouts_v4';
+// Local Storage Keys (v5 for Official Salon Tharunya & Academy Menu + Multi-Tenancy)
+const STORAGE_TENANTS_KEY = 'tharunya_salon_tenants_v5_official';
+const STORAGE_ACTIVE_TENANT_KEY = 'tharunya_salon_active_tenant_v5_official';
+const STORAGE_SERVICES_KEY = 'tharunya_salon_services_v5_official';
+const STORAGE_STAFF_KEY = 'tharunya_salon_staff_v5_official';
+const STORAGE_APPOINTMENTS_KEY = 'tharunya_salon_appointments_v5_official';
+const STORAGE_LOCKS_KEY = 'tharunya_salon_locks_v5_official';
+const STORAGE_PAYOUTS_KEY = 'tharunya_salon_payouts_v5_official';
 
 class BookingService {
   private tenants: Tenant[] = [];
@@ -763,7 +763,7 @@ class BookingService {
     const deposit = appointmentDetails.depositAmount ?? appointmentDetails.advanceAmount ?? 0;
     const priceText = appointmentDetails.servicePrice ? `LKR ${appointmentDetails.servicePrice.toLocaleString()}` : '';
     const balance = appointmentDetails.remainingBalance ?? (appointmentDetails.servicePrice ? Math.max(0, appointmentDetails.servicePrice - deposit) : undefined);
-    const salonName = appointmentDetails.tenantName || 'Salon Tharunya';
+    const salonName = appointmentDetails.tenantName || 'Salon Tharunya & Academy';
 
     const message = `✨ *${salonName.toUpperCase()} RESERVATION*\n\n` +
       `Hello ${appointmentDetails.customerName},\n` +
@@ -777,14 +777,14 @@ class BookingService {
       (appointmentDetails.transactionId ? `🧾 *Txn:* ${appointmentDetails.transactionId}\n\n` : '\n') +
       `Thank you for booking with ${salonName}.`;
 
-    return `https://wa.me/${cleanPhone || '94779876543'}?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/${cleanPhone || '94742109036'}?text=${encodeURIComponent(message)}`;
   }
 
   public downloadCalendarIcs(appt: Appointment) {
     const startTime = new Date(appt.startTime);
     const endTime = new Date(appt.endTime);
     const tenant = this.getTenantById(appt.tenantId || this.activeTenantId);
-    const salonName = tenant?.name || 'Salon Tharunya';
+    const salonName = tenant?.name || 'Salon Tharunya & Academy';
 
     const formatDate = (date: Date) => {
       return date.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';

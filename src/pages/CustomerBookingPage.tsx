@@ -3,28 +3,30 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Service, StaffMember, ServiceCategory, Tenant } from '../types';
 import { bookingService } from '../services/bookingService';
 import { BookingModal } from '../components/booking/BookingModal';
-import {
-  Calendar,
-  Clock,
-  Star,
-  MessageCircle,
-  ChevronRight,
-  MapPin,
-  Phone,
-  CreditCard,
-  CheckCircle2,
+import { 
+  Calendar, 
+  Clock, 
+  Star, 
+  MessageCircle, 
+  ChevronRight, 
+  MapPin, 
+  Phone, 
+  CreditCard, 
+  CheckCircle2, 
   Crown,
   Sparkles,
   Scissors,
-  ArrowRight
+  ArrowRight,
+  ExternalLink
 } from 'lucide-react';
 
-// Simplified, focused categories for clean navigation
+// Clear, focused categories for Salon Tharunya & Academy
 const FOCUSED_CATEGORIES: { key: string; label: string; filterFn: (s: Service) => boolean }[] = [
   { key: 'all', label: 'All Services', filterFn: () => true },
-  { key: 'bridal', label: '✦ Bridal & Makeovers', filterFn: (s) => s.category === 'bridal' },
-  { key: 'hair', label: 'Hair, Cuts & Color', filterFn: (s) => s.category === 'hair' || s.category === 'color' },
-  { key: 'spa', label: 'Facials & Luxury Spa', filterFn: (s) => s.category === 'facial' || s.category === 'spa' },
+  { key: 'ladies', label: '💇‍♀️ Ladies Hair & Treatments', filterFn: (s) => (s.category === 'hair' || s.category === 'color' || s.category === 'spa') && !s.id.includes('gents') && !s.id.includes('pedicure') },
+  { key: 'facial', label: '🧖‍♀️ Facials (Dreamron / Derma Pro / Gold)', filterFn: (s) => s.category === 'facial' || s.category === 'bridal' },
+  { key: 'gents', label: '💇‍♂️ Gents Services', filterFn: (s) => s.category === 'grooming' || s.id.includes('gents') },
+  { key: 'footcare', label: '🦶 Foot Care (Unisex)', filterFn: (s) => s.id.includes('pedicure') },
 ];
 
 export const CustomerBookingPage: React.FC = () => {
@@ -84,10 +86,10 @@ export const CustomerBookingPage: React.FC = () => {
 
   return (
     <div className="min-h-[calc(100vh-70px)] space-y-12 pb-24 sm:pb-20 animate-fade-in">
-
+      
       {/* 1. HERO SECTION: CLEAN, ELEGANT, DIRECT */}
       <section className="pt-8 sm:pt-12 px-4 max-w-2xl mx-auto text-center space-y-5">
-
+        
         {/* Salon Logo */}
         {currentTenant.logoUrl && (
           <div className="relative mx-auto w-28 sm:w-32 h-28 sm:h-32 group">
@@ -113,7 +115,7 @@ export const CustomerBookingPage: React.FC = () => {
         </div>
 
         <p className="text-xs sm:text-sm text-salon-300 max-w-md mx-auto leading-relaxed">
-          Luxury bridal transformations, bespoke hair artistry, and rejuvenating skin therapies in Colombo.
+          {currentTenant.description || 'Premier beauty, hair styling, bridal dressing & academy training in Minuwangoda, Sri Lanka.'}
         </p>
 
         {/* Primary Action Buttons */}
@@ -128,28 +130,35 @@ export const CustomerBookingPage: React.FC = () => {
 
           {currentTenant.phone && (
             <a
-              href={`https://wa.me/${currentTenant.phone.replace(/[^0-9]/g, '')}?text=Hello%20${encodeURIComponent(currentTenant.name)}%2C%20I%20would%20like%20to%20inquire%20about%20booking%20a%20session`}
+              href={`https://wa.me/${currentTenant.phone.replace(/[^0-9]/g, '')}?text=Hello%20${encodeURIComponent(currentTenant.name)}%2C%20I%20would%20like%20to%20inquire%20about%20booking%20an%20appointment`}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-sm font-semibold transition-all"
             >
               <MessageCircle className="w-4 h-4 text-emerald-400" />
-              <span>WhatsApp Us</span>
+              <span>WhatsApp: 074 210 9036</span>
             </a>
           )}
         </div>
 
-        {/* Simple Location & Hours Strip */}
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-salon-400 pt-2 border-t border-salon-800/60 max-w-lg mx-auto">
+        {/* Location & Opening Hours Strip with Google Maps link */}
+        <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-salon-400 pt-2 border-t border-salon-800/60 max-w-xl mx-auto">
           {currentTenant.address && (
-            <span className="flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-gold-400 shrink-0" />
-              <span>{currentTenant.address}</span>
-            </span>
+            <a
+              href={currentTenant.mapsUrl || 'https://maps.app.goo.gl/kY2PKu7NKHVrQysd7'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-gold-300 hover:text-gold-200 transition-colors font-medium group"
+              title="Open location in Google Maps"
+            >
+              <MapPin className="w-3.5 h-3.5 text-gold-400 shrink-0 group-hover:scale-110 transition-transform" />
+              <span className="underline underline-offset-2">{currentTenant.address}</span>
+              <ExternalLink className="w-3 h-3 text-gold-400/80" />
+            </a>
           )}
           <span className="flex items-center gap-1.5 text-salon-400">
             <Clock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>Open Daily: 9:00 AM – 7:00 PM</span>
+            <span>Tue – Sun: 9:00 AM – 7:00 PM (Monday Closed)</span>
           </span>
         </div>
       </section>
@@ -163,8 +172,8 @@ export const CustomerBookingPage: React.FC = () => {
                 1
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-200">Select Stylist or Service</p>
-                <p className="text-[11px] text-salon-400">Bridal, hair, or esthetics</p>
+                <p className="text-xs font-bold text-slate-200">Select Specialist or Service</p>
+                <p className="text-[11px] text-salon-400">Ladies hair, facial, or gents</p>
               </div>
             </div>
 
@@ -174,7 +183,7 @@ export const CustomerBookingPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-200">Pick Date & Time</p>
-                <p className="text-[11px] text-salon-400">Real-time available slots</p>
+                <p className="text-[11px] text-salon-400">Live available salon slots</p>
               </div>
             </div>
 
@@ -184,7 +193,7 @@ export const CustomerBookingPage: React.FC = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-200">Instant Confirmation</p>
-                <p className="text-[11px] text-salon-400">Pay online or at salon</p>
+                <p className="text-[11px] text-salon-400">Pay at salon or advance lock</p>
               </div>
             </div>
           </div>
@@ -197,11 +206,11 @@ export const CustomerBookingPage: React.FC = () => {
           <h2 className="font-serif text-xl sm:text-2xl font-bold text-slate-100 flex items-center justify-center sm:justify-start gap-2">
             <span>Our Master Stylists</span>
             <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-gold-500/15 text-gold-300 border border-gold-500/30 font-sans font-semibold">
-              Personalized 1-on-1 Attention
+              2 Dedicated Artists
             </span>
           </h2>
           <p className="text-xs text-salon-400 mt-1">
-            Choose your preferred specialist or book directly with them.
+            Book directly with Tharunya or Milinda for personalized salon care.
           </p>
         </div>
 
@@ -231,10 +240,11 @@ export const CustomerBookingPage: React.FC = () => {
                     <h3 className="font-serif text-base font-bold text-slate-100 group-hover:text-gold-200 transition-colors truncate">
                       {member.name}
                     </h3>
-                    <span className={`text-[9px] px-2 py-0.5 rounded-full font-semibold border ${member.gender === 'female'
-                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                    <span className={`text-[9px] px-2 py-0.5 rounded-full font-semibold border ${
+                      member.gender === 'female' 
+                        ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' 
                         : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                      }`}>
+                    }`}>
                       {member.gender === 'female' ? 'Female Stylist' : 'Male Stylist'}
                     </span>
                   </div>
@@ -266,28 +276,36 @@ export const CustomerBookingPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="font-serif text-xl sm:text-2xl font-bold text-slate-100">
-              Services & Packages
+              Services & Official Price List
             </h2>
             <p className="text-xs text-salon-400">
               Select a service below to schedule your appointment
             </p>
           </div>
 
-          {/* Simple 4 Filter Pills */}
+          {/* Clean Filter Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {FOCUSED_CATEGORIES.map((cat) => (
               <button
                 key={cat.key}
                 onClick={() => setActiveCategoryKey(cat.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${activeCategoryKey === cat.key
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all ${
+                  activeCategoryKey === cat.key
                     ? 'bg-gold-500 text-salon-950 font-bold shadow-glow-gold'
                     : 'bg-salon-900 text-salon-400 hover:text-white border border-salon-800'
-                  }`}
+                }`}
               >
                 {cat.label}
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Pricing notice */}
+        <div className="p-3 rounded-xl bg-salon-900/60 border border-salon-800 text-center">
+          <p className="text-xs text-gold-400/90 font-medium">
+            📌 Prices may vary depending on hair length, thickness & product usage.
+          </p>
         </div>
 
         {/* Clean Service Cards */}
@@ -325,7 +343,7 @@ export const CustomerBookingPage: React.FC = () => {
                       {service.durationMinutes} mins
                     </span>
                     <span className="text-[10px] text-salon-400">
-                      • Pay at Salon or Online Advance
+                      • Reserve & Pay at Salon
                     </span>
                   </div>
                 </div>
@@ -333,7 +351,7 @@ export const CustomerBookingPage: React.FC = () => {
                 <div className="flex items-center gap-3 shrink-0">
                   <div className="text-right">
                     <span className="font-serif text-base sm:text-lg font-bold gold-gradient-text block">
-                      LKR {service.price.toLocaleString()}
+                      Rs. {service.price.toLocaleString()} {service.name.includes('Colour') || service.name.includes('Rebonding') || service.name.includes('Keratin') || service.name.includes('Cut') || service.name.includes('Setting') ? 'Up' : ''}
                     </span>
                   </div>
 

@@ -180,7 +180,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     if (role === 'salon_owner') {
       resolvedTenantId = tenantId || 'salon-tharunya';
-      mockName = 'Tharunya Jayasuriya (Salon Owner)';
+      mockName = 'Tharunya Rajapaksha (Salon Owner)';
       mockEmail = 'owner@salontharunya.lk';
       mockPhoto = 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=300&q=80';
       bookingService.setActiveTenant(resolvedTenantId);

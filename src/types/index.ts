@@ -63,6 +63,7 @@ export interface Tenant {
   ownerEmail?: string;
   phone?: string;
   address?: string;
+  mapsUrl?: string;
   depositRequired: boolean; // Optional deposit toggle
   depositAmount: number; // e.g. 500
   status: TenantStatus;
