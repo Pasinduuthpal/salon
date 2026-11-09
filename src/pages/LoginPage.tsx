@@ -1,21 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { useAuth, UserRole } from '../context/AuthContext';
+import { useAuth } from '../context/AuthContext';
 import { 
   ShieldCheck, 
-  Sparkles, 
-  Scissors, 
   Building2, 
-  User, 
   ArrowRight, 
-  CheckCircle,
-  AlertCircle,
-  Lock,
-  KeyRound
+  AlertCircle
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const { user, loginWithGoogle, switchDemoRole, logout } = useAuth();
+  const { user, loginWithGoogle, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as any)?.from?.pathname || '/';
@@ -31,38 +25,33 @@ export const LoginPage: React.FC = () => {
       navigate(from, { replace: true });
     } catch (err: any) {
       console.error('Login failure:', err);
-      setError(err.message || 'Failed to authenticate with Google. You can use Quick Demo Switch below.');
+      setError(err.message || 'Failed to authenticate with Google. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleSelectDemoRole = (role: UserRole, tenantId?: string) => {
-    switchDemoRole(role, tenantId);
-    if (role === 'super_admin') {
-      navigate('/super-admin');
-    } else if (role === 'salon_owner') {
-      navigate('/admin');
-    } else {
-      navigate('/lookup');
-    }
-  };
-
   return (
     <div className="min-h-[calc(100vh-80px)] flex items-center justify-center p-4 py-12 animate-fade-in">
-      <div className="w-full max-w-xl space-y-6">
+      <div className="w-full max-w-md space-y-6">
         
         {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl gold-gradient-bg flex items-center justify-center shadow-glow-gold mx-auto">
-            <Scissors className="w-6 h-6 text-salon-950 font-bold" />
+        <div className="text-center space-y-3">
+          <div className="w-16 h-16 rounded-2xl overflow-hidden border border-gold-500/50 shadow-glow-gold mx-auto bg-salon-950 p-1">
+            <img
+              src="/images/salon-tharunya-logo.jpg"
+              alt="Salon Tharunya & Academy"
+              className="w-full h-full object-cover rounded-xl"
+            />
           </div>
-          <h1 className="font-serif text-3xl sm:text-4xl font-bold gold-gradient-text">
-            AURA Platform Portal
-          </h1>
-          <p className="text-xs sm:text-sm text-salon-400 max-w-sm mx-auto">
-            Secure Google Sign-In with Firebase Auth Custom Claims for Multi-Tenant Role Authorization.
-          </p>
+          <div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold gold-gradient-text uppercase tracking-wider">
+              Salon Tharunya & Academy
+            </h1>
+            <p className="text-xs sm:text-sm text-salon-400 mt-1 max-w-sm mx-auto">
+              Staff & Client Portal
+            </p>
+          </div>
         </div>
 
         {/* Current Auth Status Card */}
@@ -94,18 +83,9 @@ export const LoginPage: React.FC = () => {
                 <p className="text-xs text-salon-400 font-mono mt-0.5 truncate">{user.email}</p>
                 {user.tenantId && (
                   <p className="text-[11px] text-gold-400 mt-1 font-mono">
-                    Assigned Tenant: <strong>tenants/{user.tenantId}</strong>
+                    Assigned Salon: <strong>{user.tenantId}</strong>
                   </p>
                 )}
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-salon-950 border border-salon-800 text-xs space-y-1.5">
-              <div className="flex justify-between items-center text-salon-400">
-                <span>Firebase Auth JWT Claims:</span>
-                <code className="text-gold-300 font-mono text-[11px]">
-                  {JSON.stringify({ role: user.role, tenantId: user.tenantId })}
-                </code>
               </div>
             </div>
 
@@ -134,7 +114,7 @@ export const LoginPage: React.FC = () => {
 
               <button
                 onClick={logout}
-                className="col-span-full py-2.5 px-4 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 text-xs font-semibold"
+                className="col-span-full py-2.5 px-4 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 text-xs font-semibold transition-colors"
               >
                 Sign Out
               </button>
@@ -143,7 +123,6 @@ export const LoginPage: React.FC = () => {
         ) : (
           /* Primary Google Sign-In Card */
           <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-gold-500/30 space-y-6 bg-salon-900/90 text-slate-100 shadow-2xl">
-            
             {error && (
               <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -180,99 +159,11 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Role Explanation Accordion */}
-            <div className="pt-2 border-t border-salon-800 space-y-2 text-xs">
-              <span className="text-[11px] font-semibold text-salon-400 uppercase tracking-wider block">
-                Platform Role Authorization Model:
-              </span>
-
-              <div className="space-y-2">
-                <div className="p-3 rounded-xl bg-salon-950/80 border border-salon-800 flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0 text-xs font-bold mt-0.5">
-                    1
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-200 block">super_admin (Platform Owner)</span>
-                    <p className="text-salon-400 text-[11px] mt-0.5">
-                      Full access to all tenant salons, platform payout disbursement, and assigning salon owners.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-salon-950/80 border border-salon-800 flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-gold-500/20 text-gold-300 flex items-center justify-center shrink-0 text-xs font-bold mt-0.5">
-                    2
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-200 block">salon_owner (Assigned Salon)</span>
-                    <p className="text-salon-400 text-[11px] mt-0.5">
-                      Restricted strictly to their assigned salon's schedule, staff, and PayHere deposit ledger.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-salon-950/80 border border-salon-800 flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 text-xs font-bold mt-0.5">
-                    3
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-200 block">customer (End User)</span>
-                    <p className="text-salon-400 text-[11px] mt-0.5">
-                      Default role for clients to track personal appointments and receive WhatsApp confirmations.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
+            <p className="text-center text-xs text-salon-500">
+              Sign in with your Google account to access your salon management dashboard or client profile.
+            </p>
           </div>
         )}
-
-        {/* Developer Sandbox 1-Click Role Switcher */}
-        <div className="glass-panel rounded-3xl p-5 border border-salon-800 text-xs space-y-3 bg-salon-950/60">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-gold-400 font-semibold">
-              <KeyRound className="w-4 h-4" />
-              <span>Instant Demo Role Switcher (Sandbox & Preview)</span>
-            </div>
-            <span className="text-[10px] text-salon-500">1-Click Test</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-            <button
-              onClick={() => handleSelectDemoRole('super_admin')}
-              className="p-3 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/40 text-purple-200 text-left transition-all active:scale-95 space-y-1"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold">Super Admin</span>
-                <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-              </div>
-              <p className="text-[10px] text-purple-300/80">Full SaaS Platform</p>
-            </button>
-
-            <button
-              onClick={() => handleSelectDemoRole('salon_owner', 'salon-tharunya')}
-              className="p-3 rounded-xl bg-gold-500/10 hover:bg-gold-500/20 border border-gold-500/40 text-gold-300 text-left transition-all active:scale-95 space-y-1"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold">Salon Owner</span>
-                <Scissors className="w-3.5 h-3.5 text-gold-400" />
-              </div>
-              <p className="text-[10px] text-gold-400/80">Salon Tharunya</p>
-            </button>
-
-            <button
-              onClick={() => handleSelectDemoRole('customer')}
-              className="p-3 rounded-xl bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/40 text-emerald-200 text-left transition-all active:scale-95 space-y-1"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-bold">Customer</span>
-                <User className="w-3.5 h-3.5 text-emerald-400" />
-              </div>
-              <p className="text-[10px] text-emerald-300/80">End Client Profile</p>
-            </button>
-          </div>
-        </div>
 
       </div>
     </div>

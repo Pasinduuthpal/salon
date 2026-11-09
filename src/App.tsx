@@ -103,7 +103,7 @@ export const App: React.FC = () => {
                 <p>© {new Date().getFullYear()} Salon Tharunya. All rights reserved.</p>
                 <div className="flex items-center gap-3">
                   <Link to="/login" className="hover:text-salon-400 transition-colors">
-                    Demo Sign In
+                    Sign In
                   </Link>
                   <span>•</span>
                   <Link to="/super-admin" className="hover:text-purple-400 transition-colors text-salon-600 hover:text-purple-300">
