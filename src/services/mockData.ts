@@ -16,6 +16,14 @@ export const INITIAL_TENANTS: Tenant[] = [
     mapsUrl: 'https://maps.app.goo.gl/kY2PKu7NKHVrQysd7',
     depositRequired: true,
     depositAmount: 500,
+    depositPaymentMethod: 'both',
+    bankDetails: {
+      bankName: 'Commercial Bank of Ceylon',
+      accountNumber: '800 1234 5678',
+      accountHolderName: 'Salon Tharunya & Academy',
+      branchName: 'Minuwangoda Branch',
+      instructions: 'Please transfer your advance deposit within 2 hours of booking. State your Booking Reference Number in the transfer remarks and send the payment slip to WhatsApp (+94 74 210 9036).'
+    },
     status: 'active',
     balanceOwed: 5000,
     currency: 'LKR',
@@ -33,8 +41,16 @@ export const INITIAL_TENANTS: Tenant[] = [
     ownerEmail: 'vance@royalsalon.lk',
     phone: '+94 77 123 4567',
     address: '500 Luxury Boulevard, Suite 100, Colombo 07',
-    depositRequired: true,
-    depositAmount: 500,
+    depositRequired: false,
+    depositAmount: 0,
+    depositPaymentMethod: 'both',
+    bankDetails: {
+      bankName: 'Sampath Bank',
+      accountNumber: '0019 5000 8821',
+      accountHolderName: 'Royal Crown Haute Salon (Pvt) Ltd',
+      branchName: 'Colombo 07 Branch',
+      instructions: 'Direct booking permitted. If paying via bank transfer, please quote your reference number.'
+    },
     status: 'active',
     balanceOwed: 2000,
     currency: 'LKR',

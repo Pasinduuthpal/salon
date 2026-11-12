@@ -20,7 +20,8 @@ import {
   Receipt,
   CheckCircle2,
   Zap,
-  Building2
+  Building2,
+  Landmark
 } from 'lucide-react';
 import { format, addDays, isSameDay } from 'date-fns';
 
@@ -64,6 +65,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
   const [optToPayDeposit, setOptToPayDeposit] = useState<boolean>(true);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'bank_transfer' | 'payhere'>('bank_transfer');
+  const [copiedBankAcc, setCopiedBankAcc] = useState(false);
 
   // Status
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
@@ -135,8 +138,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
 
     setIsSubmitting(true);
-    setIsProcessingPayment(true);
     setErrorMsg(null);
+
+    const isBankTransfer = currentTenant.depositRequired && optToPayDeposit && selectedPaymentMethod === 'bank_transfer';
+    const isPayHere = currentTenant.depositRequired && optToPayDeposit && selectedPaymentMethod === 'payhere';
 
     try {
       const res = await bookingService.bookAppointment({
@@ -152,6 +157,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         payDeposit: depositAmount > 0,
         depositAmount,
         advanceAmount: depositAmount,
+        paymentMethod: isBankTransfer ? 'bank_transfer' : (isPayHere ? 'payhere' : 'cash'),
       });
 
       if (!res.success) {
@@ -161,11 +167,20 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         return;
       }
 
-      // Check if PayHere payment is required
+      // If Bank Transfer or Direct Booking without online card gateway
+      if (isBankTransfer || !res.requiresPayment || selectedPaymentMethod !== 'payhere') {
+        setIsSubmitting(false);
+        setIsProcessingPayment(false);
+        setConfirmation(res);
+        setStep(5);
+        return;
+      }
+
+      // If PayHere Online Card Payment
       if (res.requiresPayment && res.payhereConfig) {
+        setIsProcessingPayment(true);
         const phConfig = res.payhereConfig;
 
-        // PayHere Payment object
         const paymentData = {
           sandbox: true,
           merchant_id: phConfig.merchantId,
@@ -188,7 +203,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           custom_2: res.confirmationId,
         };
 
-        // If PayHere JS SDK loaded in browser
         if (typeof payhere !== 'undefined') {
           payhere.onCompleted = function onCompleted(orderId: string) {
             bookingService.confirmPayHerePayment(res.confirmationId!, `PH_${orderId}`, currentTenant.id);
@@ -206,7 +220,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
           payhere.onError = function onError(error: any) {
             console.error('PayHere error:', error);
-            // Fallback simulation in sandbox
             bookingService.confirmPayHerePayment(res.confirmationId!, `PH_SIMULATED`, currentTenant.id);
             setIsSubmitting(false);
             setIsProcessingPayment(false);
@@ -225,7 +238,6 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           setStep(5);
         }
       } else {
-        // Direct booking without deposit
         setIsSubmitting(false);
         setIsProcessingPayment(false);
         setConfirmation(res);
@@ -239,26 +251,29 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   const handleCopyRef = () => {
-    if (confirmation?.confirmationId) {
-      navigator.clipboard.writeText(confirmation.confirmationId);
+    const code = confirmation?.referenceNumber || confirmation?.confirmationId;
+    if (code) {
+      navigator.clipboard.writeText(code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
   };
 
-  const whatsAppLink = confirmation && confirmation.confirmationId && selectedService && selectedTimeIso
+  const whatsAppLink = confirmation && (confirmation.referenceNumber || confirmation.confirmationId) && selectedService && selectedTimeIso
     ? bookingService.buildWhatsAppChatLink(customerPhone, {
       customerName,
       serviceName: selectedService.name,
       staffName: confirmation.staffName || 'Master Specialist',
       startTimeIso: confirmation.scheduledStart || selectedTimeIso,
-      confirmationId: confirmation.confirmationId,
+      confirmationId: confirmation.confirmationId || confirmation.referenceNumber || '',
+      referenceNumber: confirmation.referenceNumber || confirmation.confirmationId,
       servicePrice: selectedService.price,
       depositAmount,
       advanceAmount: depositAmount,
       remainingBalance: balanceDue,
       transactionId: confirmation.advanceTransactionId,
       tenantName: currentTenant.name,
+      paymentMethod: selectedPaymentMethod,
     })
     : '#';
 
@@ -591,68 +606,160 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     <span className="font-bold text-slate-100">LKR {selectedService.price.toLocaleString()}</span>
                   </div>
 
-                  {/* Optional Deposit Selector if Salon offers it */}
-                  <div className="p-3 rounded-xl bg-salon-900/90 border border-salon-800 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold text-slate-200 block">Upfront Deposit via PayHere</span>
-                        <span className="text-[11px] text-salon-400">Guarantees your slot & eliminates waiting</span>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={optToPayDeposit}
-                        onChange={(e) => setOptToPayDeposit(e.target.checked)}
-                        className="w-4 h-4 accent-gold-500 cursor-pointer"
-                      />
-                    </div>
-
-                    {optToPayDeposit && (
-                      <div className="flex items-center justify-between pt-2 border-t border-salon-800 text-xs">
-                        <span className="text-gold-300 font-bold flex items-center gap-1">
+                  {currentTenant.depositRequired ? (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-gold-300 font-bold flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-gold-400" />
-                          Deposit to Pay Now:
+                          <span>Advance Deposit Required:</span>
                         </span>
                         <span className="font-serif text-base font-bold gold-gradient-text">
                           LKR {(currentTenant.depositAmount || 500).toLocaleString()}
                         </span>
                       </div>
-                    )}
-                  </div>
 
-                  <div className="flex items-center justify-between text-xs pt-1">
-                    <span className="text-salon-400">Balance Due at Salon Counter:</span>
-                    <span className="font-bold text-gold-200">
-                      LKR {balanceDue.toLocaleString()}
-                    </span>
-                  </div>
+                      <div className="flex items-center justify-between text-xs pt-1.5 border-t border-salon-800/80">
+                        <span className="text-salon-400">Balance Due at Salon Counter:</span>
+                        <span className="font-bold text-gold-200">
+                          LKR {Math.max(0, selectedService.price - (currentTenant.depositAmount || 500)).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                      <div>
+                        <span className="font-bold block">Direct Counter Reservation</span>
+                        <span className="text-[11px] text-salon-400">No advance payment required. Settle the full fee of LKR {selectedService.price.toLocaleString()} at the salon.</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* PayHere Gateway Banner */}
-                {depositAmount > 0 ? (
-                  <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 text-xs space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <CreditCard className="w-4 h-4 text-gold-400" />
-                        <span className="font-bold text-slate-200">Unified PayHere Gateway</span>
+                {/* Deposit Payment Mode Selector (when deposit is required) */}
+                {currentTenant.depositRequired && (
+                  <div className="space-y-3">
+                    <span className="text-xs font-semibold text-salon-300 block">
+                      Choose Deposit Payment Method:
+                    </span>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaymentMethod('bank_transfer')}
+                        className={`p-3 rounded-2xl border text-left transition-all ${
+                          selectedPaymentMethod === 'bank_transfer'
+                            ? 'bg-gold-500/15 border-gold-400 text-gold-200 shadow-md'
+                            : 'bg-salon-950/70 border-salon-800 text-salon-400 hover:border-gold-500/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-bold text-xs text-slate-100">
+                          <Landmark className="w-4 h-4 text-gold-400" />
+                          <span>Bank Transfer</span>
+                        </div>
+                        <span className="text-[10px] text-salon-400 mt-1 block">Deposit / Online Banking</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPaymentMethod('payhere')}
+                        className={`p-3 rounded-2xl border text-left transition-all ${
+                          selectedPaymentMethod === 'payhere'
+                            ? 'bg-gold-500/15 border-gold-400 text-gold-200 shadow-md'
+                            : 'bg-salon-950/70 border-salon-800 text-salon-400 hover:border-gold-500/30'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 font-bold text-xs text-slate-100">
+                          <CreditCard className="w-4 h-4 text-gold-400" />
+                          <span>Online Card</span>
+                        </div>
+                        <span className="text-[10px] text-salon-400 mt-1 block">Visa / Master / Genie</span>
+                      </button>
+                    </div>
+
+                    {/* Bank Details Luxury Card */}
+                    {selectedPaymentMethod === 'bank_transfer' && (
+                      <div className="p-4 rounded-2xl bg-salon-950 border border-gold-500/40 text-xs space-y-3 animate-fade-in shadow-xl">
+                        <div className="flex items-center justify-between pb-2 border-b border-salon-800">
+                          <span className="font-bold text-gold-300 flex items-center gap-1.5">
+                            <Landmark className="w-4 h-4" />
+                            <span>Salon Bank Account Details</span>
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-gold-500/15 text-gold-400 text-[10px] font-bold">
+                            LKR {currentTenant.depositAmount || 500}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2 text-xs">
+                          <div className="flex justify-between items-center text-salon-400">
+                            <span>Bank Name:</span>
+                            <span className="text-slate-100 font-bold">{currentTenant.bankDetails?.bankName || 'Commercial Bank of Ceylon'}</span>
+                          </div>
+
+                          <div className="flex justify-between items-center text-salon-400">
+                            <span>Account Holder:</span>
+                            <span className="text-slate-200">{currentTenant.bankDetails?.accountHolderName || currentTenant.name}</span>
+                          </div>
+
+                          <div className="flex justify-between items-center bg-salon-900/90 p-2.5 rounded-xl border border-salon-800">
+                            <span className="text-salon-400 text-[11px]">Account Number:</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-gold-300 font-bold text-sm tracking-wider">
+                                {currentTenant.bankDetails?.accountNumber || '800 1234 5678'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(currentTenant.bankDetails?.accountNumber || '80012345678');
+                                  setCopiedBankAcc(true);
+                                  setTimeout(() => setCopiedBankAcc(false), 2000);
+                                }}
+                                className="px-2 py-1 rounded bg-salon-800 hover:bg-salon-750 text-gold-300 text-[10px] font-semibold flex items-center gap-1 border border-salon-700"
+                              >
+                                {copiedBankAcc ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                <span>{copiedBankAcc ? 'Copied' : 'Copy'}</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {currentTenant.bankDetails?.branchName && (
+                            <div className="flex justify-between items-center text-salon-400">
+                              <span>Branch:</span>
+                              <span className="text-slate-300">{currentTenant.bankDetails.branchName}</span>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-gold-500/10 border border-gold-500/20 text-[11px] text-gold-300 space-y-1">
+                          <p className="font-bold flex items-center gap-1">
+                            <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+                            <span>Transfer Instructions:</span>
+                          </p>
+                          <p className="text-salon-300 leading-relaxed">
+                            {currentTenant.bankDetails?.instructions || 'Please mention your Booking Reference Number in the deposit slip remarks and send the screenshot via WhatsApp.'}
+                          </p>
+                        </div>
                       </div>
-                      <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30 flex items-center gap-1">
-                        <Lock className="w-3 h-3" />
-                        <span>Cards / Genie / FriMi / Web</span>
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-salon-400 leading-relaxed">
-                      Clicking below launches the official PayHere Sri Lanka payment dialog. Your appointment slot is held in isolation for 15 minutes during transaction processing.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-1 text-emerald-300">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      <span>Direct Confirmation (No Advance Required)</span>
-                    </div>
-                    <p className="text-[11px] text-salon-400">
-                      Pay the full amount of LKR {selectedService.price.toLocaleString()} when you arrive at {currentTenant.name}.
-                    </p>
+                    )}
+
+                    {/* PayHere Online Gateway Info */}
+                    {selectedPaymentMethod === 'payhere' && (
+                      <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 text-xs space-y-2 animate-fade-in">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <CreditCard className="w-4 h-4 text-gold-400" />
+                            <span className="font-bold text-slate-200">PayHere Secure Sri Lanka Gateway</span>
+                          </div>
+                          <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/30 flex items-center gap-1">
+                            <Lock className="w-3 h-3" />
+                            <span>256-bit Encrypted</span>
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-salon-400 leading-relaxed">
+                          Launches the official PayHere Sri Lanka payment dialog. Supports Visa, MasterCard, Genie, FriMi, and online banking.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -668,7 +775,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
                 <div>
                   <h3 className="font-serif text-xl sm:text-2xl font-bold gold-gradient-text">
-                    Appointment Locked!
+                    Appointment Reserved!
                   </h3>
                   <p className="text-xs text-salon-300 mt-1">
                     {format(new Date(selectedTimeIso), 'EEEE, MMMM d')} at {format(new Date(selectedTimeIso), 'hh:mm a')}
@@ -678,29 +785,77 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </span>
                 </div>
 
+                {/* Prominent Golden Reference Box */}
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-gold-500/20 via-salon-900 to-gold-500/20 border-2 border-gold-400/60 text-center space-y-1.5 shadow-lg shadow-gold-500/10">
+                  <span className="text-[10px] font-bold tracking-widest text-gold-400 uppercase block">
+                    Official Booking Reference Number
+                  </span>
+                  <div className="flex items-center justify-center gap-2.5">
+                    <span className="font-mono text-2xl sm:text-3xl font-black text-white tracking-wider">
+                      {confirmation.referenceNumber || confirmation.confirmationId}
+                    </span>
+                    <button
+                      onClick={handleCopyRef}
+                      className="p-2 rounded-xl gold-gradient-button text-salon-950 font-bold transition-all active:scale-95 shadow-md"
+                      title="Copy Reference"
+                    >
+                      {copied ? <Check className="w-4 h-4 stroke-[3]" /> : <Copy className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-salon-400 block">
+                    Quote this reference number for bank transfer remarks, reception check-in, and WhatsApp messages.
+                  </span>
+                </div>
+
+                {/* Bank Transfer Next Step Card (If bank transfer was chosen) */}
+                {selectedPaymentMethod === 'bank_transfer' && currentTenant.depositRequired && (
+                  <div className="p-3.5 rounded-2xl bg-salon-950 border border-gold-500/30 text-xs text-left space-y-2">
+                    <div className="flex items-center justify-between font-bold text-gold-300 pb-1 border-b border-salon-800">
+                      <span className="flex items-center gap-1.5">
+                        <Landmark className="w-4 h-4" />
+                        <span>Bank Transfer Action Required</span>
+                      </span>
+                      <span>Amount: LKR {currentTenant.depositAmount || 500}</span>
+                    </div>
+                    <p className="text-[11px] text-salon-300 leading-relaxed">
+                      Please transfer <strong>LKR {currentTenant.depositAmount || 500}</strong> to <strong>{currentTenant.bankDetails?.bankName || 'Commercial Bank'}</strong>, Account No: <strong className="font-mono text-gold-300">{currentTenant.bankDetails?.accountNumber || '800 1234 5678'}</strong>.
+                    </p>
+                    <p className="text-[11px] text-gold-400">
+                      💡 Write Reference <strong>#{confirmation.referenceNumber || confirmation.confirmationId}</strong> on the transfer remarks and send the payment slip on WhatsApp below.
+                    </p>
+                  </div>
+                )}
+
                 {/* Receipt Details Card */}
                 <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-2 text-left">
                   <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                    <span className="text-salon-400">Confirmation Code:</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-mono font-bold text-gold-300">{confirmation.confirmationId}</span>
-                      <button onClick={handleCopyRef} className="p-1 rounded bg-salon-800 text-salon-300">
-                        {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                      </button>
-                    </div>
+                    <span className="text-salon-400">Payment Mode:</span>
+                    <span className="font-bold text-slate-200">
+                      {!currentTenant.depositRequired
+                        ? 'Direct Booking (Pay at Salon)'
+                        : selectedPaymentMethod === 'bank_transfer'
+                        ? 'Bank Transfer Deposit'
+                        : 'Online Card (PayHere)'}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
-                    <span className="text-salon-400">Advance Deposit Status:</span>
+                    <span className="text-salon-400">Deposit Status:</span>
                     <span className="font-bold text-emerald-400 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      {depositAmount > 0 ? `LKR ${depositAmount} (Paid via PayHere)` : 'Direct Booking (No Deposit)'}
+                      {!currentTenant.depositRequired
+                        ? 'No Deposit Required'
+                        : selectedPaymentMethod === 'bank_transfer'
+                        ? `LKR ${currentTenant.depositAmount} (Pending Slip Upload)`
+                        : `LKR ${currentTenant.depositAmount} (Paid via Card)`}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between pt-0.5">
                     <span className="text-salon-400 font-medium">Balance Payable at Counter:</span>
-                    <span className="font-bold text-gold-200">LKR {balanceDue.toLocaleString()}</span>
+                    <span className="font-bold text-gold-200">
+                      LKR {Math.max(0, selectedService.price - (currentTenant.depositRequired ? (currentTenant.depositAmount || 0) : 0)).toLocaleString()}
+                    </span>
                   </div>
                 </div>
 
@@ -713,7 +868,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-glow-emerald transition-all"
                   >
                     <MessageCircle className="w-4 h-4" />
-                    <span>Open WhatsApp Confirmation Receipt</span>
+                    <span>Send Booking & Slip on WhatsApp</span>
                   </a>
 
                   <button
@@ -771,7 +926,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       onClick={() => setStep(4)}
                       className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md disabled:opacity-40 flex items-center gap-1.5"
                     >
-                      <span>Review & Pay</span>
+                      <span>Review & Confirm</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -790,8 +945,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                         </>
                       ) : (
                         <>
-                          <Lock className="w-3.5 h-3.5" />
-                          <span>{depositAmount > 0 ? `Pay LKR ${depositAmount} & Lock Slot` : 'Confirm Reservation'}</span>
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {currentTenant.depositRequired
+                              ? (selectedPaymentMethod === 'bank_transfer'
+                                  ? 'Confirm with Bank Transfer'
+                                  : `Pay LKR ${currentTenant.depositAmount} via PayHere`)
+                              : 'Confirm Reservation'}
+                          </span>
                         </>
                       )}
                     </button>

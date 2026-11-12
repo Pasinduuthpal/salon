@@ -84,7 +84,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
 
           // Fallback check for admin email
-          if (fbUser.email?.toLowerCase().includes('admin') || fbUser.email === 'admin@aurasalon.com') {
+          const userEmail = fbUser.email?.toLowerCase();
+          if (
+            userEmail?.includes('admin') || 
+            userEmail === 'admin@aurasalon.com' || 
+            userEmail === 'pasinduuthpal@gmail.com'
+          ) {
             role = 'super_admin';
           }
 

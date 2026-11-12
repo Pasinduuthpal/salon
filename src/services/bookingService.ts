@@ -1,5 +1,6 @@
 import { 
   Tenant,
+  BankDetails,
   Service, 
   StaffMember, 
   Appointment, 
@@ -24,6 +25,7 @@ import {
   doc, 
   onSnapshot, 
   getDocs, 
+  setDoc,
   query, 
   orderBy 
 } from 'firebase/firestore';
@@ -50,6 +52,55 @@ class BookingService {
 
   constructor() {
     this.loadInitialState();
+    this.initFirestoreSync();
+  }
+
+  private initFirestoreSync() {
+    if (!db) return;
+    try {
+      const tenantsCol = collection(db, 'tenants');
+      onSnapshot(tenantsCol, (snapshot) => {
+        if (!snapshot.empty) {
+          let hasChanges = false;
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data() as Tenant;
+            const tenantObj: Tenant = { ...data, id: docSnap.id };
+            const idx = this.tenants.findIndex((t) => t.id === tenantObj.id);
+            if (idx >= 0) {
+              this.tenants[idx] = { ...this.tenants[idx], ...tenantObj };
+              hasChanges = true;
+            } else {
+              this.tenants.push(tenantObj);
+              hasChanges = true;
+            }
+          });
+          if (hasChanges) {
+            this.saveState();
+          }
+        }
+      }, (err) => {
+        console.warn('Firestore tenants real-time sync notification:', err.message);
+      });
+    } catch (e) {
+      console.warn('Failed to attach Firestore tenants listener:', e);
+    }
+  }
+
+  public generateReferenceNumber(tenant?: Tenant): string {
+    const t = tenant || this.getActiveTenant();
+    let prefix = 'ST';
+    if (t?.slug) {
+      const parts = t.slug.split('-').filter(Boolean);
+      if (parts.length >= 2) {
+        prefix = (parts[0][0] + parts[1][0]).toUpperCase();
+      } else if (parts[0]) {
+        prefix = parts[0].substring(0, 3).toUpperCase();
+      }
+    }
+    const now = new Date();
+    const yearMonth = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const randomDigits = Math.floor(1000 + Math.random() * 9000);
+    return `${prefix}-${yearMonth}-${randomDigits}`;
   }
 
   private loadInitialState() {
@@ -62,6 +113,22 @@ class BookingService {
         this.tenants = INITIAL_TENANTS;
       }
 
+      // Merge defaults from INITIAL_TENANTS (like bank details, deposit configs)
+      this.tenants = this.tenants.map((t) => {
+        const initMatch = INITIAL_TENANTS.find((it) => it.id === t.id);
+        if (initMatch) {
+          return {
+            ...initMatch,
+            ...t,
+            depositRequired: t.depositRequired ?? initMatch.depositRequired ?? true,
+            depositAmount: t.depositAmount ?? initMatch.depositAmount ?? 500,
+            depositPaymentMethod: t.depositPaymentMethod ?? initMatch.depositPaymentMethod ?? 'both',
+            bankDetails: t.bankDetails || initMatch.bankDetails,
+          };
+        }
+        return t;
+      });
+      
       const storedActiveTenant = localStorage.getItem(STORAGE_ACTIVE_TENANT_KEY);
       if (storedActiveTenant && this.tenants.some((t) => t.id === storedActiveTenant)) {
         this.activeTenantId = storedActiveTenant;
@@ -161,12 +228,25 @@ class BookingService {
 
   public saveTenant(tenant: Tenant) {
     const idx = this.tenants.findIndex((t) => t.id === tenant.id);
+    let updatedTenant: Tenant;
     if (idx >= 0) {
-      this.tenants[idx] = { ...this.tenants[idx], ...tenant, updatedAt: new Date().toISOString() };
+      updatedTenant = { ...this.tenants[idx], ...tenant, updatedAt: new Date().toISOString() };
+      this.tenants[idx] = updatedTenant;
     } else {
-      this.tenants.push({ ...tenant, createdAt: new Date().toISOString() });
+      updatedTenant = { ...tenant, createdAt: new Date().toISOString() };
+      this.tenants.push(updatedTenant);
     }
     this.saveState();
+
+    if (db) {
+      try {
+        setDoc(doc(db, 'tenants', updatedTenant.id), updatedTenant, { merge: true }).catch((err) => {
+          console.warn('Firestore setDoc tenant note:', err.message);
+        });
+      } catch (e) {
+        // Fallback to local storage
+      }
+    }
   }
 
   public updateTenantDepositSettings(tenantId: string, depositRequired: boolean, depositAmount: number) {
@@ -176,6 +256,55 @@ class BookingService {
       this.tenants[idx].depositAmount = depositAmount;
       this.tenants[idx].updatedAt = new Date().toISOString();
       this.saveState();
+
+      if (db) {
+        try {
+          setDoc(doc(db, 'tenants', tenantId), {
+            depositRequired,
+            depositAmount,
+            updatedAt: this.tenants[idx].updatedAt
+          }, { merge: true }).catch((err) => {
+            console.warn('Firestore updateTenantDepositSettings note:', err.message);
+          });
+        } catch (e) {}
+      }
+    }
+  }
+
+  public updateTenantPaymentSettings(
+    tenantId: string,
+    settings: {
+      depositRequired: boolean;
+      depositAmount: number;
+      depositPaymentMethod?: 'bank_transfer' | 'payhere' | 'both';
+      bankDetails?: BankDetails;
+    }
+  ) {
+    const idx = this.tenants.findIndex((t) => t.id === tenantId);
+    if (idx >= 0) {
+      this.tenants[idx] = {
+        ...this.tenants[idx],
+        depositRequired: settings.depositRequired,
+        depositAmount: settings.depositAmount,
+        depositPaymentMethod: settings.depositPaymentMethod || this.tenants[idx].depositPaymentMethod || 'both',
+        bankDetails: settings.bankDetails || this.tenants[idx].bankDetails,
+        updatedAt: new Date().toISOString(),
+      };
+      this.saveState();
+
+      if (db) {
+        try {
+          setDoc(doc(db, 'tenants', tenantId), {
+            depositRequired: settings.depositRequired,
+            depositAmount: settings.depositAmount,
+            depositPaymentMethod: this.tenants[idx].depositPaymentMethod,
+            bankDetails: this.tenants[idx].bankDetails,
+            updatedAt: this.tenants[idx].updatedAt,
+          }, { merge: true }).catch((err) => {
+            console.warn('Firestore updateTenantPaymentSettings note:', err.message);
+          });
+        } catch (e) {}
+      }
     }
   }
 
@@ -494,9 +623,13 @@ class BookingService {
     const shouldChargeDeposit = (tenant.depositRequired ?? true) && (payDeposit !== false) && (tenant.depositAmount > 0);
     const depositAmountNum = shouldChargeDeposit ? (tenant.depositAmount || 500) : 0;
     const remainingBalance = Math.max(0, service.price - depositAmountNum);
+    const referenceNumber = payload.referenceNumber || this.generateReferenceNumber(tenant);
     const appointmentId = `appt_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
-    const orderId = `BOOKING_${appointmentId}`;
+    const orderId = `BOOKING_${referenceNumber}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    const paymentMethod = payload.paymentMethod || (shouldChargeDeposit ? 'bank_transfer' : 'walk-in');
+    const isBankTransfer = paymentMethod === 'bank_transfer';
 
     const newLock: SlotLock = {
       id: lockKey,
@@ -510,6 +643,7 @@ class BookingService {
 
     const newAppointment: Appointment = {
       id: appointmentId,
+      referenceNumber,
       tenantId,
       customerName,
       customerPhone,
@@ -523,31 +657,31 @@ class BookingService {
       staffName,
       startTime: startTime.toISOString(),
       endTime: endTime.toISOString(),
-      status: shouldChargeDeposit ? 'confirmed' : 'confirmed',
-      bookingStatus: shouldChargeDeposit ? 'pending_payment' : 'confirmed',
+      status: 'confirmed',
+      bookingStatus: shouldChargeDeposit && isBankTransfer ? 'pending_payment' : 'confirmed',
       bookingChannel: channel,
       depositAmount: depositAmountNum,
       depositRequired: shouldChargeDeposit,
-      paymentStatus: shouldChargeDeposit ? 'paid' : 'paid', // in sandbox, auto-mark paid upon payhere checkout completion
+      paymentStatus: shouldChargeDeposit ? (isBankTransfer ? 'pending' : 'paid') : 'paid',
       advanceAmount: depositAmountNum,
-      advancePaymentStatus: 'paid',
-      advancePaymentMethod: shouldChargeDeposit ? 'payhere' : 'walk-in',
-      advanceTransactionId: `PH-${Math.floor(100000 + Math.random() * 900000)}`,
+      advancePaymentStatus: shouldChargeDeposit ? (isBankTransfer ? 'pending' : 'paid') : 'paid',
+      advancePaymentMethod: paymentMethod,
+      advanceTransactionId: isBankTransfer ? `BT-${referenceNumber}` : `PH-${Math.floor(100000 + Math.random() * 900000)}`,
       payhereOrderId: orderId,
       remainingBalance,
       expiresAt: shouldChargeDeposit ? expiresAt : undefined,
       notes: notes || '',
       lockDocumentId: lockKey,
       createdAt: new Date().toISOString(),
-      paidAt: new Date().toISOString(),
+      paidAt: isBankTransfer ? undefined : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
     this.slotLocks.push(newLock);
     this.appointments.unshift(newAppointment);
 
-    // If deposit was collected, increment tenant balanceOwed
-    if (shouldChargeDeposit && depositAmountNum > 0) {
+    // If deposit was collected via online/payhere, increment tenant balanceOwed
+    if (shouldChargeDeposit && depositAmountNum > 0 && !isBankTransfer) {
       const tIdx = this.tenants.findIndex((t) => t.id === tenantId);
       if (tIdx >= 0) {
         this.tenants[tIdx].balanceOwed = (this.tenants[tIdx].balanceOwed || 0) + depositAmountNum;
@@ -556,22 +690,33 @@ class BookingService {
 
     this.saveState();
 
+    if (db) {
+      try {
+        setDoc(doc(db, `tenants/${tenantId}/appointments`, appointmentId), newAppointment, { merge: true }).catch((err) => {
+          console.warn('Firestore setDoc appointment note:', err.message);
+        });
+      } catch (e) {}
+    }
+
     return {
       success: true,
-      confirmationId: appointmentId,
+      confirmationId: referenceNumber,
+      referenceNumber,
       scheduledStart: newAppointment.startTime,
       scheduledEnd: newAppointment.endTime,
       status: 'confirmed',
-      bookingStatus: 'confirmed',
+      bookingStatus: newAppointment.bookingStatus,
       serviceName: service.name,
       staffName,
       depositAmount: depositAmountNum,
       advanceAmount: depositAmountNum,
-      advancePaymentStatus: 'paid',
+      advancePaymentStatus: newAppointment.advancePaymentStatus,
       advanceTransactionId: newAppointment.advanceTransactionId,
+      paymentMethod,
+      bankDetails: tenant.bankDetails,
       remainingBalance,
       requiresPayment: shouldChargeDeposit,
-      payhereConfig: shouldChargeDeposit ? {
+      payhereConfig: shouldChargeDeposit && paymentMethod === 'payhere' ? {
         orderId,
         amount: depositAmountNum.toFixed(2),
         currency: 'LKR',
@@ -746,6 +891,8 @@ class BookingService {
     remainingBalance?: number;
     transactionId?: string;
     tenantName?: string;
+    referenceNumber?: string;
+    paymentMethod?: string;
   }): string {
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const startTime = new Date(appointmentDetails.startTimeIso);
@@ -764,16 +911,27 @@ class BookingService {
     const priceText = appointmentDetails.servicePrice ? `LKR ${appointmentDetails.servicePrice.toLocaleString()}` : '';
     const balance = appointmentDetails.remainingBalance ?? (appointmentDetails.servicePrice ? Math.max(0, appointmentDetails.servicePrice - deposit) : undefined);
     const salonName = appointmentDetails.tenantName || 'Salon Tharunya & Academy';
+    const refCode = appointmentDetails.referenceNumber || appointmentDetails.confirmationId;
+    const isBank = appointmentDetails.paymentMethod === 'bank_transfer';
+
+    let depositText = '💳 *Deposit:* Not Required (Pay at Salon)\n';
+    if (deposit > 0) {
+      if (isBank) {
+        depositText = `💳 *Deposit:* LKR ${deposit.toLocaleString()} (Bank Transfer)\n📎 *Note:* Attaching bank deposit slip with Ref #${refCode}\n`;
+      } else {
+        depositText = `💳 *Deposit Paid:* LKR ${deposit.toLocaleString()} (Online Card)\n`;
+      }
+    }
 
     const message = `✨ *${salonName.toUpperCase()} RESERVATION*\n\n` +
       `Hello ${appointmentDetails.customerName},\n` +
-      `Your appointment is confirmed!\n\n` +
+      `Here is my booking confirmation request:\n\n` +
+      `🔖 *Booking Reference:* ${refCode}\n` +
       `📌 *Service:* ${appointmentDetails.serviceName}${priceText ? ` (${priceText})` : ''}\n` +
       `👤 *Stylist:* ${appointmentDetails.staffName}\n` +
       `🗓 *Date:* ${dateFormatted} at ${timeFormatted}\n` +
-      (deposit > 0 ? `💳 *Deposit Paid (PayHere):* LKR ${deposit.toLocaleString()}\n` : '💳 *Deposit:* Not Required (Pay at Salon)\n') +
+      depositText +
       (balance !== undefined ? `💰 *Balance at Salon:* LKR ${balance.toLocaleString()}\n` : '') +
-      `🔖 *Ref Code:* ${appointmentDetails.confirmationId}\n` +
       (appointmentDetails.transactionId ? `🧾 *Txn:* ${appointmentDetails.transactionId}\n\n` : '\n') +
       `Thank you for booking with ${salonName}.`;
 

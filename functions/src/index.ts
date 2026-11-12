@@ -33,6 +33,27 @@ export function getSlotLockKey(staffId: string, startTimeIso: string): string {
 }
 
 /**
+ * Generates a human-friendly booking reference number.
+ * Format: {PREFIX}-{YY}{MM}-{RANDOM4}
+ * PREFIX derived from tenant slug (e.g., "salon-tharunya" -> "ST")
+ */
+export function generateReferenceNumber(tenantSlug?: string): string {
+  let prefix = 'ST';
+  if (tenantSlug) {
+    const parts = tenantSlug.split('-').filter(Boolean);
+    if (parts.length >= 2) {
+      prefix = (parts[0][0] + parts[1][0]).toUpperCase();
+    } else if (parts[0]) {
+      prefix = parts[0].substring(0, 3).toUpperCase();
+    }
+  }
+  const now = new Date();
+  const yearMonth = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const randomDigits = Math.floor(1000 + Math.random() * 9000);
+  return `${prefix}-${yearMonth}-${randomDigits}`;
+}
+
+/**
  * Callable Cloud Function: Multi-Tenant Slot Hold & PayHere Hash Generator
  * Supports optional upfront deposits (e.g., 500 LKR) or instant bookings.
  */
@@ -69,6 +90,7 @@ export const initiateDepositBooking = onCall(
 
     const depositRequired = tenantData?.depositRequired ?? true;
     const tenantDepositAmount = Number(tenantData?.depositAmount ?? 500);
+    const tenantDepositPaymentMethod = tenantData?.depositPaymentMethod || 'both';
     const tenantName = tenantData?.name || "AURA Salon";
 
     // 2. Fetch Service Details
@@ -101,13 +123,16 @@ export const initiateDepositBooking = onCall(
     const depositAmountNum = shouldChargeDeposit ? tenantDepositAmount : 0;
     const remainingBalance = Math.max(0, totalServicePrice - depositAmountNum);
 
+    // Generate human-friendly reference number
+    const referenceNumber = generateReferenceNumber(tenantData?.slug);
+
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute temporary hold
 
     // Derive deterministic slot lock document
     const lockDocumentId = getSlotLockKey(staffId, startTimeIso);
     const lockRef = db.doc(`tenants/${tenantId}/slot_locks/${lockDocumentId}`);
     const appointmentRef = db.collection(`tenants/${tenantId}/appointments`).doc();
-    const orderId = `BOOKING_${appointmentRef.id}`;
+    const orderId = `BOOKING_${referenceNumber}`;
 
     // Execute atomic transaction
     await db.runTransaction(async (transaction) => {
@@ -158,6 +183,8 @@ export const initiateDepositBooking = onCall(
         expiresAt: shouldChargeDeposit ? admin.firestore.Timestamp.fromDate(expiresAt) : null,
         lockDocumentId,
         notes: notes || "",
+        referenceNumber,
+        advanceTransactionId: shouldChargeDeposit ? (tenantDepositPaymentMethod === 'bank_transfer' ? `BT-${referenceNumber}` : `PH-${Math.floor(100000 + Math.random() * 900000)}`) : undefined,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
@@ -168,7 +195,7 @@ export const initiateDepositBooking = onCall(
       return {
         success: true,
         requiresPayment: false,
-        confirmationId: appointmentRef.id,
+        confirmationId: referenceNumber,
         appointmentId: appointmentRef.id,
         scheduledStart: startTime.toISOString(),
         scheduledEnd: endTime.toISOString(),
@@ -178,6 +205,7 @@ export const initiateDepositBooking = onCall(
         staffName,
         depositAmount: 0,
         remainingBalance: totalServicePrice,
+        referenceNumber,
       };
     }
 
@@ -201,13 +229,14 @@ export const initiateDepositBooking = onCall(
       merchantId,
       tenantName,
       appointmentId: appointmentRef.id,
-      confirmationId: appointmentRef.id,
+      confirmationId: referenceNumber,
       scheduledStart: startTime.toISOString(),
       scheduledEnd: endTime.toISOString(),
       serviceName,
       staffName,
       depositAmount: depositAmountNum,
       remainingBalance,
+      referenceNumber,
     };
   }
 );
@@ -511,7 +540,11 @@ export const syncUserProfile = onCall(async (request) => {
   } else {
     // If first user on the platform and email contains super admin keyword, seed super_admin
     const email = (user.email || "").toLowerCase();
-    if (email.includes("admin") || email === "admin@aurasalon.com") {
+    if (
+      email.includes("admin") || 
+      email === "admin@aurasalon.com" || 
+      email === "pasinduuthpal@gmail.com"
+    ) {
       role = "super_admin";
     }
 

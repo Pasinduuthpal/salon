@@ -17,7 +17,12 @@ import {
   Sparkles,
   Layers,
   Settings,
-  AlertCircle
+  AlertCircle,
+  Edit3,
+  Landmark,
+  CreditCard,
+  CheckCircle,
+  Building2 as Building2Icon
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -27,6 +32,7 @@ export const SuperAdminPortal: React.FC = () => {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showNewTenantModal, setShowNewTenantModal] = useState(false);
+  const [selectedTenantForEdit, setSelectedTenantForEdit] = useState<Tenant | null>(null);
   const [selectedTenantForPayout, setSelectedTenantForPayout] = useState<Tenant | null>(null);
   const [payoutAmount, setPayoutAmount] = useState<number>(0);
   const [payoutNote, setPayoutNote] = useState('Bi-weekly deposit disbursement');
@@ -558,8 +564,17 @@ const NewTenantModal: React.FC<{
   const [tagline, setTagline] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [mapsUrl, setMapsUrl] = useState('');
+  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerName, setOwnerName] = useState('');
   const [depositRequired, setDepositRequired] = useState(true);
   const [depositAmount, setDepositAmount] = useState(500);
+  const [depositPaymentMethod, setDepositPaymentMethod] = useState<'bank_transfer' | 'payhere' | 'both'>('both');
+  const [bankName, setBankName] = useState('Commercial Bank of Ceylon');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [accountHolderName, setAccountHolderName] = useState('');
+  const [branchName, setBranchName] = useState('');
+  const [bankInstructions, setBankInstructions] = useState('Please mention your Booking Reference Number in the deposit slip remarks and send the screenshot via WhatsApp.');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -571,13 +586,25 @@ const NewTenantModal: React.FC<{
       slug: cleanSlug,
       tagline: tagline.trim(),
       ownerUid: `owner_${cleanSlug}_uid`,
+      ownerName: ownerName.trim() || name.trim(),
+      ownerEmail: ownerEmail.trim(),
       phone: phone.trim(),
       address: address.trim(),
+      mapsUrl: mapsUrl.trim(),
       depositRequired,
       depositAmount: depositRequired ? depositAmount : 0,
+      depositPaymentMethod,
+      bankDetails: depositRequired && (depositPaymentMethod === 'bank_transfer' || depositPaymentMethod === 'both') ? {
+        bankName: bankName.trim(),
+        accountNumber: accountNumber.trim(),
+        accountHolderName: accountHolderName.trim() || name.trim(),
+        branchName: branchName.trim(),
+        instructions: bankInstructions.trim(),
+      } : undefined,
       status: 'active',
       balanceOwed: 0,
       currency: 'LKR',
+      themeColor: '#D4AF37',
       createdAt: new Date().toISOString(),
     };
 
@@ -586,61 +613,82 @@ const NewTenantModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
+      <div className="w-full max-w-2xl rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
         <h3 className="font-serif text-xl font-bold gold-gradient-text">
           Onboard New Salon Tenant
         </h3>
 
-        <form onSubmit={handleSubmit} className="space-y-3 text-xs">
-          <div>
-            <label className="block text-salon-300 font-semibold mb-1">Salon Business Name</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (!slug) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-'));
-              }}
-              placeholder="e.g. Elegance Hair Lounge"
-              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
-            />
-          </div>
-
-          <div>
-            <label className="block text-salon-300 font-semibold mb-1">URL Identifier Slug (/book/:slug)</label>
-            <input
-              type="text"
-              required
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              placeholder="elegance-lounge"
-              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 font-mono focus:outline-none focus:border-gold-400"
-            />
-          </div>
-
-          <div>
-            <label className="block text-salon-300 font-semibold mb-1">Tagline / Specialization</label>
-            <input
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder="Bespoke hair design & esthetics"
-              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          
+          {/* Basic Info */}
+          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <h4 className="font-bold text-gold-400 flex items-center gap-2">
+              <Building2 className="w-4 h-4" />
+              Basic Information
+            </h4>
+            
             <div>
-              <label className="block text-salon-300 font-semibold mb-1">Contact Phone</label>
+              <label className="block text-salon-300 font-semibold mb-1">Salon Business Name</label>
               <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+94 77 000 0000"
-                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (!slug) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '-'));
+                  if (!accountHolderName) setAccountHolderName(e.target.value);
+                }}
+                placeholder="e.g. Elegance Hair Lounge"
+                className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
               />
             </div>
+
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">URL Identifier Slug (/book/:slug)</label>
+              <input
+                type="text"
+                required
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                placeholder="elegance-lounge"
+                className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 font-mono focus:outline-none focus:border-gold-400"
+              />
+            </div>
+
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Tagline / Specialization</label>
+              <input
+                type="text"
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="Bespoke hair design & esthetics"
+                className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Contact Phone</label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+94 77 000 0000"
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Google Maps URL</label>
+                <input
+                  type="url"
+                  value={mapsUrl}
+                  onChange={(e) => setMapsUrl(e.target.value)}
+                  placeholder="https://maps.app.goo.gl/..."
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+            </div>
+
             <div>
               <label className="block text-salon-300 font-semibold mb-1">Location Address</label>
               <input
@@ -648,31 +696,153 @@ const NewTenantModal: React.FC<{
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Colombo 07"
-                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Owner Email</label>
+                <input
+                  type="email"
+                  value={ownerEmail}
+                  onChange={(e) => setOwnerEmail(e.target.value)}
+                  placeholder="owner@salon.lk"
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Owner Name</label>
+                <input
+                  type="text"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  placeholder="Salon Owner Name"
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Deposit policy */}
-          <div className="p-3 rounded-xl bg-salon-950 border border-salon-800 space-y-2">
-            <div className="flex items-center justify-between">
+          {/* Deposit Policy & Bank Details */}
+          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <h4 className="font-bold text-gold-400 flex items-center gap-2">
+              <CreditCard className="w-4 h-4" />
+              Deposit Policy & Bank Details
+            </h4>
+
+            <div className="flex items-center justify-between p-3 rounded-lg bg-salon-900 border border-salon-700">
               <span className="text-slate-200 font-semibold">Require Upfront Deposit</span>
               <input
                 type="checkbox"
                 checked={depositRequired}
                 onChange={(e) => setDepositRequired(e.target.checked)}
-                className="w-4 h-4 accent-gold-500"
+                className="w-5 h-5 accent-gold-500"
               />
             </div>
+
             {depositRequired && (
-              <div className="flex items-center justify-between pt-1 border-t border-salon-800 text-[11px]">
-                <span className="text-salon-400">Deposit Amount (LKR)</span>
-                <input
-                  type="number"
-                  value={depositAmount}
-                  onChange={(e) => setDepositAmount(Number(e.target.value))}
-                  className="w-24 px-2 py-1 rounded bg-salon-900 border border-salon-700 text-right font-mono"
-                />
+              <div className="space-y-3 border-t border-salon-800 pt-3 animate-fade-in">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-salon-300 font-semibold mb-1">Deposit Amount (LKR)</label>
+                    <input
+                      type="number"
+                      min="100"
+                      step="50"
+                      value={depositAmount}
+                      onChange={(e) => setDepositAmount(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 font-mono focus:outline-none focus:border-gold-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-salon-300 font-semibold mb-1">Deposit Payment Method</label>
+                    <select
+                      value={depositPaymentMethod}
+                      onChange={(e) => setDepositPaymentMethod(e.target.value as any)}
+                      className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                    >
+                      <option value="both">Both (Bank Transfer + PayHere)</option>
+                      <option value="bank_transfer">Bank Transfer Only</option>
+                      <option value="payhere">PayHere Online Only</option>
+                    </select>
+                  </div>
+                </div>
+
+                {(depositPaymentMethod === 'bank_transfer' || depositPaymentMethod === 'both') && (
+                  <div className="p-4 rounded-xl bg-salon-900 border border-gold-500/30 space-y-3 border-t border-gold-500/20 pt-3">
+                    <h5 className="font-bold text-gold-300 flex items-center gap-2">
+                      <Landmark className="w-4 h-4" />
+                      Salon Bank Account Details (Displayed to Clients)
+                    </h5>
+                    
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-salon-300 font-semibold mb-1">Bank Name</label>
+                        <input
+                          type="text"
+                          value={bankName}
+                          onChange={(e) => setBankName(e.target.value)}
+                          placeholder="Commercial Bank of Ceylon"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-salon-300 font-semibold mb-1">Account Holder Name</label>
+                        <input
+                          type="text"
+                          value={accountHolderName}
+                          onChange={(e) => setAccountHolderName(e.target.value)}
+                          placeholder="Salon Business Name"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-salon-300 font-semibold mb-1">Account Number</label>
+                        <input
+                          type="text"
+                          value={accountNumber}
+                          onChange={(e) => setAccountNumber(e.target.value)}
+                          placeholder="800 1234 5678"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 font-mono focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-salon-300 font-semibold mb-1">Branch Name</label>
+                        <input
+                          type="text"
+                          value={branchName}
+                          onChange={(e) => setBranchName(e.target.value)}
+                          placeholder="Minuwangoda Branch"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-salon-300 font-semibold mb-1">Transfer Instructions (shown to clients)</label>
+                      <textarea
+                        value={bankInstructions}
+                        onChange={(e) => setBankInstructions(e.target.value)}
+                        rows={3}
+                        placeholder="Please mention your Booking Reference Number in the deposit slip remarks and send the screenshot via WhatsApp."
+                        className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400 resize-none"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {depositPaymentMethod === 'payhere' && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[11px]">
+                    <p className="flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      PayHere online card payments will be enabled for deposits. Ensure PAYHERE_MERCHANT_ID and PAYHERE_MERCHANT_SECRET are configured in Firebase Functions secrets.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -687,7 +857,7 @@ const NewTenantModal: React.FC<{
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+              className="px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold shadow-md"
             >
               Launch Tenant
             </button>

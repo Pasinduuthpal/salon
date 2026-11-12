@@ -40,7 +40,8 @@ import {
   ArrowUpRight,
   Wallet,
   Receipt,
-  CheckCircle
+  CheckCircle,
+  Landmark
 } from 'lucide-react';
 import { format, isSameDay } from 'date-fns';
 
@@ -64,9 +65,15 @@ export const AdminDashboardPage: React.FC = () => {
   const [filterStaffId, setFilterStaffId] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
-  // Deposit settings edit
+  // Deposit & Bank Settings state
   const [depositRequired, setDepositRequired] = useState<boolean>(activeTenant.depositRequired ?? true);
   const [depositAmount, setDepositAmount] = useState<number>(activeTenant.depositAmount ?? 500);
+  const [depositPaymentMethod, setDepositPaymentMethod] = useState<'bank_transfer' | 'payhere' | 'both'>(activeTenant.depositPaymentMethod ?? 'both');
+  const [bankName, setBankName] = useState(activeTenant.bankDetails?.bankName || 'Commercial Bank of Ceylon');
+  const [accountNumber, setAccountNumber] = useState(activeTenant.bankDetails?.accountNumber || '800 1234 5678');
+  const [accountHolderName, setAccountHolderName] = useState(activeTenant.bankDetails?.accountHolderName || activeTenant.name);
+  const [branchName, setBranchName] = useState(activeTenant.bankDetails?.branchName || 'Minuwangoda Branch');
+  const [bankInstructions, setBankInstructions] = useState(activeTenant.bankDetails?.instructions || 'Please transfer your advance deposit within 2 hours of booking. State your Booking Reference Number in remarks.');
 
   // Modal states
   const [showWalkInModal, setShowWalkInModal] = useState(false);
@@ -83,6 +90,12 @@ export const AdminDashboardPage: React.FC = () => {
     setActiveTenant(currentT);
     setDepositRequired(currentT.depositRequired ?? true);
     setDepositAmount(currentT.depositAmount ?? 500);
+    setDepositPaymentMethod(currentT.depositPaymentMethod ?? 'both');
+    setBankName(currentT.bankDetails?.bankName || 'Commercial Bank of Ceylon');
+    setAccountNumber(currentT.bankDetails?.accountNumber || '800 1234 5678');
+    setAccountHolderName(currentT.bankDetails?.accountHolderName || currentT.name);
+    setBranchName(currentT.bankDetails?.branchName || 'Minuwangoda Branch');
+    setBankInstructions(currentT.bankDetails?.instructions || 'Please transfer your advance deposit within 2 hours of booking. State your Booking Reference Number in remarks.');
 
     setAppointments(bookingService.getAppointments(currentT.id));
     setServices(bookingService.getAllServices(currentT.id));
@@ -110,8 +123,19 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleSaveDepositSettings = (e: React.FormEvent) => {
     e.preventDefault();
-    bookingService.updateTenantDepositSettings(activeTenant.id, depositRequired, depositAmount);
-    showToast(`Deposit settings updated: ${depositRequired ? `LKR ${depositAmount} Required` : 'Direct Booking (No Deposit)'}`);
+    bookingService.updateTenantPaymentSettings(activeTenant.id, {
+      depositRequired,
+      depositAmount: depositRequired ? depositAmount : 0,
+      depositPaymentMethod,
+      bankDetails: {
+        bankName: bankName.trim(),
+        accountNumber: accountNumber.trim(),
+        accountHolderName: accountHolderName.trim() || activeTenant.name,
+        branchName: branchName.trim(),
+        instructions: bankInstructions.trim(),
+      }
+    });
+    showToast(`Deposit settings and bank account details updated for ${activeTenant.name}!`);
   };
 
   // KPI Calculations
@@ -499,6 +523,9 @@ export const AdminDashboardPage: React.FC = () => {
                             <span className="text-[10px] text-salon-500 uppercase font-mono">
                               via {appt.bookingChannel}
                             </span>
+                            <span className="px-2 py-0.5 rounded bg-salon-900 border border-gold-500/30 text-gold-300 font-mono text-[10px] font-bold">
+                              #{appt.referenceNumber || appt.id}
+                            </span>
                           </div>
 
                           <p className="text-xs text-gold-300/90 font-medium">
@@ -521,7 +548,13 @@ export const AdminDashboardPage: React.FC = () => {
                               title="Click to toggle deposit payment status"
                             >
                               <CreditCard className="w-3.5 h-3.5" />
-                              <span>Advance Deposit: <strong>LKR {appt.depositAmount || appt.advanceAmount || 0}</strong> ({isPaid ? 'Paid via PayHere' : 'Pending'})</span>
+                              <span>
+                                Deposit: <strong>LKR {appt.depositAmount || appt.advanceAmount || 0}</strong> ({
+                                  isPaid
+                                    ? (appt.advancePaymentMethod === 'bank_transfer' ? 'Bank Transfer' : 'Online Paid')
+                                    : (appt.advancePaymentMethod === 'bank_transfer' ? 'Pending Bank Slip' : 'Pending')
+                                })
+                              </span>
                             </button>
 
                             <span className="px-2.5 py-1 rounded-lg bg-gold-500/10 border border-gold-500/30 text-gold-300 font-medium">
@@ -945,24 +978,32 @@ export const AdminDashboardPage: React.FC = () => {
       {/* TAB 6: SETTINGS & DEPOSIT CONFIGURATION */}
       {activeTab === 'settings' && (
         <div className="space-y-6">
-          {/* Deposit Policy Toggle Card */}
-          <div className="glass-panel rounded-2xl p-6 border border-gold-500/30 space-y-4">
-            <div className="flex items-center gap-2">
-              <CreditCard className="w-5 h-5 text-gold-400" />
-              <h2 className="font-serif text-xl font-bold text-slate-100">
-                Deposit & PayHere Payment Settings
-              </h2>
+          {/* Deposit Policy & Bank Details Card */}
+          <div className="glass-panel rounded-2xl p-6 border border-gold-500/30 space-y-5">
+            <div className="flex items-center justify-between pb-2 border-b border-salon-800">
+              <div className="flex items-center gap-2">
+                <Landmark className="w-5 h-5 text-gold-400" />
+                <h2 className="font-serif text-xl font-bold text-slate-100">
+                  Deposit Policy & Bank Transfer Settings
+                </h2>
+              </div>
+              <span className="text-[11px] font-semibold text-gold-400 font-mono">
+                {activeTenant.name}
+              </span>
             </div>
+
             <p className="text-xs text-salon-300">
-              Configure whether client bookings for <strong>{activeTenant.name}</strong> require an upfront advance deposit via PayHere, or if direct counter bookings without upfront payment are permitted.
+              Configure whether client bookings for <strong>{activeTenant.name}</strong> require an advance deposit, and define your salon bank account details for direct client transfers.
             </p>
 
-            <form onSubmit={handleSaveDepositSettings} className="space-y-4 pt-2">
+            <form onSubmit={handleSaveDepositSettings} className="space-y-4 pt-1">
+              
+              {/* Deposit Toggle */}
               <div className="flex items-center justify-between p-4 rounded-xl bg-salon-900 border border-salon-800">
                 <div>
                   <span className="text-sm font-bold text-slate-100 block">Require Upfront Advance Deposit</span>
                   <span className="text-xs text-salon-400">
-                    When enabled, clients must pay the advance deposit via PayHere to lock their slot.
+                    When enabled, clients must deposit an advance fee (via Bank Transfer or Card) to guarantee their booking.
                   </span>
                 </div>
                 <input
@@ -974,29 +1015,101 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
 
               {depositRequired && (
-                <div className="p-4 rounded-xl bg-salon-900 border border-salon-800 space-y-2">
-                  <label className="text-xs font-semibold text-salon-300 block">
-                    Advance Deposit Amount (LKR)
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="number"
-                      min="100"
-                      step="50"
-                      value={depositAmount}
-                      onChange={(e) => setDepositAmount(Number(e.target.value))}
-                      className="w-48 px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-gold-300 font-bold text-sm focus:outline-none focus:border-gold-400"
-                    />
-                    <span className="text-xs text-salon-400">LKR (Sri Lankan Rupees)</span>
+                <>
+                  <div className="p-4 rounded-xl bg-salon-900 border border-salon-800 space-y-2">
+                    <label className="text-xs font-semibold text-salon-300 block">
+                      Advance Deposit Amount (LKR)
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="number"
+                        min="100"
+                        step="50"
+                        value={depositAmount}
+                        onChange={(e) => setDepositAmount(Number(e.target.value))}
+                        className="w-48 px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-gold-300 font-bold text-sm focus:outline-none focus:border-gold-400"
+                      />
+                      <span className="text-xs text-salon-400">LKR (Sri Lankan Rupees)</span>
+                    </div>
                   </div>
-                </div>
+
+                  {/* Salon Bank Account Details */}
+                  <div className="p-5 rounded-2xl bg-salon-900/90 border border-gold-500/25 space-y-4">
+                    <div className="flex items-center gap-2 text-gold-300 font-bold text-xs uppercase tracking-wider">
+                      <Landmark className="w-4 h-4" />
+                      <span>Salon Bank Account Details (Displayed to Clients)</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block text-salon-300 font-medium mb-1">Bank Name</label>
+                        <input
+                          type="text"
+                          required={depositRequired}
+                          value={bankName}
+                          onChange={(e) => setBankName(e.target.value)}
+                          placeholder="e.g. Commercial Bank of Ceylon / Sampath Bank"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-salon-300 font-medium mb-1">Account Number</label>
+                        <input
+                          type="text"
+                          required={depositRequired}
+                          value={accountNumber}
+                          onChange={(e) => setAccountNumber(e.target.value)}
+                          placeholder="e.g. 800 1234 5678"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-gold-300 font-mono font-bold text-xs focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-salon-300 font-medium mb-1">Account Holder Name</label>
+                        <input
+                          type="text"
+                          required={depositRequired}
+                          value={accountHolderName}
+                          onChange={(e) => setAccountHolderName(e.target.value)}
+                          placeholder="e.g. Salon Tharunya & Academy"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-salon-300 font-medium mb-1">Branch Name</label>
+                        <input
+                          type="text"
+                          value={branchName}
+                          onChange={(e) => setBranchName(e.target.value)}
+                          placeholder="e.g. Minuwangoda Branch"
+                          className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-salon-300 font-medium mb-1 text-xs">
+                        Bank Transfer Instructions for Clients
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={bankInstructions}
+                        onChange={(e) => setBankInstructions(e.target.value)}
+                        placeholder="e.g. Please transfer the deposit within 2 hours. Mention your Booking Reference Number in the deposit slip remarks and share via WhatsApp."
+                        className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400 resize-none"
+                      />
+                    </div>
+                  </div>
+                </>
               )}
 
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md"
+                className="px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md"
               >
-                Save Deposit Settings
+                Save Payment & Bank Settings
               </button>
             </form>
           </div>

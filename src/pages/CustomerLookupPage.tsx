@@ -17,7 +17,8 @@ export const CustomerLookupPage: React.FC = () => {
     const queryClean = searchQuery.trim().toLowerCase();
     
     let found = bookingService.getAppointments().filter((appt) => {
-      const matchId = appt.id.toLowerCase().includes(queryClean);
+      const matchId = appt.id.toLowerCase().includes(queryClean) || 
+        (appt.referenceNumber && appt.referenceNumber.toLowerCase().includes(queryClean));
       const matchPhone = appt.customerPhone.replace(/[^0-9]/g, '').includes(queryClean.replace(/[^0-9]/g, ''));
       const matchName = appt.customerName.toLowerCase().includes(queryClean);
       return matchId || matchPhone || matchName;
@@ -94,7 +95,7 @@ export const CustomerLookupPage: React.FC = () => {
                   <div>
                     <h3 className="font-semibold text-slate-100 text-sm">{appt.serviceName}</h3>
                     <p className="text-salon-400 text-[11px]">with {appt.staffName}</p>
-                    <span className="font-mono text-[10px] text-gold-400">Ref: {appt.id}</span>
+                    <span className="font-mono text-[10px] text-gold-400 font-bold">Ref: {appt.referenceNumber || appt.id}</span>
                   </div>
 
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -110,10 +111,10 @@ export const CustomerLookupPage: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between text-[11px] pt-1 border-t border-salon-800/60">
                     <span className="text-emerald-400 font-semibold">
-                      Advance: LKR {appt.advanceAmount || 500} ({appt.advancePaymentStatus === 'paid' ? 'Paid' : 'Pending'})
+                      Advance: LKR {appt.advanceAmount || appt.depositAmount || 0} ({appt.advancePaymentStatus === 'paid' ? 'Paid' : 'Pending'})
                     </span>
                     <span className="text-slate-300">
-                      Balance Due: <strong>LKR {(appt.remainingBalance !== undefined ? appt.remainingBalance : Math.max(0, (appt.servicePrice || 0) - 500)).toLocaleString()}</strong>
+                      Balance Due: <strong>LKR {(appt.remainingBalance !== undefined ? appt.remainingBalance : Math.max(0, (appt.servicePrice || 0) - (appt.advanceAmount || 0))).toLocaleString()}</strong>
                     </span>
                   </div>
                 </div>
@@ -125,9 +126,10 @@ export const CustomerLookupPage: React.FC = () => {
                       serviceName: appt.serviceName,
                       staffName: appt.staffName,
                       startTimeIso: appt.startTime,
-                      confirmationId: appt.id,
+                      confirmationId: appt.referenceNumber || appt.id,
+                      referenceNumber: appt.referenceNumber || appt.id,
                       servicePrice: appt.servicePrice,
-                      advanceAmount: appt.advanceAmount || 500,
+                      advanceAmount: appt.advanceAmount || appt.depositAmount || 0,
                       remainingBalance: appt.remainingBalance,
                       transactionId: appt.advanceTransactionId,
                     })}

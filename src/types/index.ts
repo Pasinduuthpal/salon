@@ -49,15 +49,24 @@ export interface StaffMember {
   isActive: boolean;
 }
 
+export interface BankDetails {
+  bankName: string;
+  accountNumber: string;
+  accountHolderName: string;
+  branchName?: string;
+  instructions?: string;
+}
+
 export type TenantStatus = 'active' | 'past_due' | 'suspended';
 
 export interface Tenant {
-  id: string; // e.g. "royal-salon"
+  id: string; // e.g. "salon-tharunya"
   name: string;
   slug: string;
   description?: string;
   tagline?: string;
   logoUrl?: string;
+  coverUrl?: string;
   ownerUid: string;
   ownerName?: string;
   ownerEmail?: string;
@@ -66,6 +75,8 @@ export interface Tenant {
   mapsUrl?: string;
   depositRequired: boolean; // Optional deposit toggle
   depositAmount: number; // e.g. 500
+  depositPaymentMethod?: 'bank_transfer' | 'payhere' | 'both';
+  bankDetails?: BankDetails;
   status: TenantStatus;
   balanceOwed: number; // Platform collected deposits owed to salon owner
   currency: string; // "LKR"
@@ -81,6 +92,7 @@ export type BookingStatus = 'pending_payment' | 'confirmed' | 'rescheduled' | 'c
 
 export interface Appointment {
   id: string;
+  referenceNumber?: string; // Human-friendly booking reference code (e.g. ST-2611-8492)
   tenantId?: string;
   customerName: string;
   customerPhone: string;
@@ -102,10 +114,11 @@ export interface Appointment {
   paymentStatus: AdvancePaymentStatus;
   advanceAmount: number; // alias for depositAmount
   advancePaymentStatus: AdvancePaymentStatus;
-  advancePaymentMethod?: 'card' | 'online' | 'payhere' | 'cash' | 'walk-in';
+  advancePaymentMethod?: 'card' | 'online' | 'payhere' | 'cash' | 'walk-in' | 'bank_transfer';
   advanceTransactionId?: string;
   payhereOrderId?: string;
   payherePaymentId?: string;
+  bankTransferSlipUrl?: string;
   remainingBalance: number; // totalServicePrice - depositAmount
   expiresAt?: string; // 15-minute temporary hold expiry ISO string
   notes?: string;
@@ -149,15 +162,18 @@ export interface ReservationRequest {
   advanceAmount?: number;
   paymentStatus?: AdvancePaymentStatus;
   advancePaymentStatus?: AdvancePaymentStatus;
-  advancePaymentMethod?: 'card' | 'online' | 'payhere' | 'cash' | 'walk-in';
+  advancePaymentMethod?: 'card' | 'online' | 'payhere' | 'cash' | 'walk-in' | 'bank_transfer';
+  paymentMethod?: 'bank_transfer' | 'payhere' | 'cash';
   advanceTransactionId?: string;
   remainingBalance?: number;
+  referenceNumber?: string;
   notes?: string;
 }
 
 export interface ReservationResult {
   success: boolean;
   confirmationId?: string;
+  referenceNumber?: string;
   scheduledStart?: string;
   scheduledEnd?: string;
   status?: string;
@@ -168,6 +184,8 @@ export interface ReservationResult {
   advanceAmount?: number;
   advancePaymentStatus?: AdvancePaymentStatus;
   advanceTransactionId?: string;
+  paymentMethod?: 'bank_transfer' | 'payhere' | 'cash' | 'walk-in';
+  bankDetails?: BankDetails;
   remainingBalance?: number;
   requiresPayment?: boolean;
   payhereConfig?: {

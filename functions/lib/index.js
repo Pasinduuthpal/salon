@@ -38,6 +38,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.setUserCustomRole = exports.assignSalonOwnerRole = exports.syncUserProfile = exports.onAppointmentCreated = exports.cancelAppointment = exports.cleanExpiredHolds = exports.payhereNotifyWebhook = exports.initiateDepositBooking = void 0;
 exports.getSlotLockKey = getSlotLockKey;
+exports.generateReferenceNumber = generateReferenceNumber;
 const https_1 = require("firebase-functions/v2/https");
 const firestore_1 = require("firebase-functions/v2/firestore");
 const admin = __importStar(require("firebase-admin"));
@@ -55,6 +56,27 @@ function getSlotLockKey(staffId, startTimeIso) {
     const startTime = new Date(startTimeIso);
     const normalizedTimeKey = startTime.toISOString().replace(/[:.]/g, "-");
     return `lock_${staffId}_${normalizedTimeKey}`;
+}
+/**
+ * Generates a human-friendly booking reference number.
+ * Format: {PREFIX}-{YY}{MM}-{RANDOM4}
+ * PREFIX derived from tenant slug (e.g., "salon-tharunya" -> "ST")
+ */
+function generateReferenceNumber(tenantSlug) {
+    let prefix = 'ST';
+    if (tenantSlug) {
+        const parts = tenantSlug.split('-').filter(Boolean);
+        if (parts.length >= 2) {
+            prefix = (parts[0][0] + parts[1][0]).toUpperCase();
+        }
+        else if (parts[0]) {
+            prefix = parts[0].substring(0, 3).toUpperCase();
+        }
+    }
+    const now = new Date();
+    const yearMonth = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const randomDigits = Math.floor(1000 + Math.random() * 9000);
+    return `${prefix}-${yearMonth}-${randomDigits}`;
 }
 /**
  * Callable Cloud Function: Multi-Tenant Slot Hold & PayHere Hash Generator
@@ -76,6 +98,7 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
     const tenantData = tenantSnap.exists ? tenantSnap.data() : null;
     const depositRequired = tenantData?.depositRequired ?? true;
     const tenantDepositAmount = Number(tenantData?.depositAmount ?? 500);
+    const tenantDepositPaymentMethod = tenantData?.depositPaymentMethod || 'both';
     const tenantName = tenantData?.name || "AURA Salon";
     // 2. Fetch Service Details
     const serviceDocRef = db.doc(`tenants/${tenantId}/services/${serviceId}`);
@@ -102,12 +125,14 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
     const shouldChargeDeposit = depositRequired && payDeposit && tenantDepositAmount > 0;
     const depositAmountNum = shouldChargeDeposit ? tenantDepositAmount : 0;
     const remainingBalance = Math.max(0, totalServicePrice - depositAmountNum);
+    // Generate human-friendly reference number
+    const referenceNumber = generateReferenceNumber(tenantData?.slug);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15-minute temporary hold
     // Derive deterministic slot lock document
     const lockDocumentId = getSlotLockKey(staffId, startTimeIso);
     const lockRef = db.doc(`tenants/${tenantId}/slot_locks/${lockDocumentId}`);
     const appointmentRef = db.collection(`tenants/${tenantId}/appointments`).doc();
-    const orderId = `BOOKING_${appointmentRef.id}`;
+    const orderId = `BOOKING_${referenceNumber}`;
     // Execute atomic transaction
     await db.runTransaction(async (transaction) => {
         const lockDoc = await transaction.get(lockRef);
@@ -153,6 +178,8 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
             expiresAt: shouldChargeDeposit ? admin.firestore.Timestamp.fromDate(expiresAt) : null,
             lockDocumentId,
             notes: notes || "",
+            referenceNumber,
+            advanceTransactionId: shouldChargeDeposit ? (tenantDepositPaymentMethod === 'bank_transfer' ? `BT-${referenceNumber}` : `PH-${Math.floor(100000 + Math.random() * 900000)}`) : undefined,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         });
@@ -162,7 +189,7 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
         return {
             success: true,
             requiresPayment: false,
-            confirmationId: appointmentRef.id,
+            confirmationId: referenceNumber,
             appointmentId: appointmentRef.id,
             scheduledStart: startTime.toISOString(),
             scheduledEnd: endTime.toISOString(),
@@ -172,6 +199,7 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
             staffName,
             depositAmount: 0,
             remainingBalance: totalServicePrice,
+            referenceNumber,
         };
     }
     // 3. Generate PayHere MD5 Signature Hash
@@ -192,13 +220,14 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
         merchantId,
         tenantName,
         appointmentId: appointmentRef.id,
-        confirmationId: appointmentRef.id,
+        confirmationId: referenceNumber,
         scheduledStart: startTime.toISOString(),
         scheduledEnd: endTime.toISOString(),
         serviceName,
         staffName,
         depositAmount: depositAmountNum,
         remainingBalance,
+        referenceNumber,
     };
 });
 /**
@@ -450,7 +479,9 @@ exports.syncUserProfile = (0, https_1.onCall)(async (request) => {
     else {
         // If first user on the platform and email contains super admin keyword, seed super_admin
         const email = (user.email || "").toLowerCase();
-        if (email.includes("admin") || email === "admin@aurasalon.com") {
+        if (email.includes("admin") ||
+            email === "admin@aurasalon.com" ||
+            email === "pasinduuthpal@gmail.com") {
             role = "super_admin";
         }
         await userDocRef.set({
