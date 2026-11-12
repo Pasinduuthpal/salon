@@ -373,6 +373,11 @@ class BookingService {
     this.saveState();
   }
 
+  public deleteStaff(id: string) {
+    this.staff = this.staff.filter((st) => st.id !== id);
+    this.saveState();
+  }
+
   // ==========================================
   // --- SLOT LOCKS & AVAILABILITY ---
   // ==========================================

@@ -7,7 +7,9 @@ import {
   AppointmentStatus,
   ServiceCategory,
   Tenant,
-  PlatformPayoutRecord
+  PlatformPayoutRecord,
+  TimeSlot,
+  BreakInterval
 } from '../types';
 import { bookingService } from '../services/bookingService';
 import { isFirebaseConfigured } from '../firebase/config';
@@ -41,9 +43,17 @@ import {
   Wallet,
   Receipt,
   CheckCircle,
-  Landmark
+  Landmark,
+  X,
+  ArrowRight,
+  ArrowLeft,
+  Sun,
+  Sunset,
+  Moon,
+  User as UserIcon,
+  Coffee
 } from 'lucide-react';
-import { format, isSameDay } from 'date-fns';
+import { format, isSameDay, addDays } from 'date-fns';
 
 export const AdminDashboardPage: React.FC = () => {
   // Navigation tabs in Admin
@@ -79,6 +89,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [showWalkInModal, setShowWalkInModal] = useState(false);
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
+  const [showStaffModal, setShowStaffModal] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [notificationToast, setNotificationToast] = useState<string | null>(null);
 
   // Load state & subscribe
@@ -838,70 +850,161 @@ export const AdminDashboardPage: React.FC = () => {
       {/* TAB 4: STAFF & HOURS */}
       {activeTab === 'staff' && (
         <div className="space-y-6">
-          <h2 className="font-serif text-xl font-bold text-slate-100">
-            Specialists & Working Shifts ({staff.length})
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {staff.map((st) => (
-              <div
-                key={st.id}
-                className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-4"
-              >
-                <div className="flex items-center gap-4">
-                  <img
-                    src={st.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80'}
-                    alt={st.name}
-                    className="w-14 h-14 rounded-full object-cover border border-gold-500/30"
-                  />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-serif text-base font-bold text-slate-100">{st.name}</h3>
-                      {st.gender && (
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-                          st.gender === 'female' 
-                            ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' 
-                            : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                        }`}>
-                          {st.gender === 'female' ? 'Female' : 'Male'}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gold-400">{st.title}</p>
-                    <p className="text-[11px] text-salon-400 mt-0.5">Rating: ★ {st.rating} ({st.reviewCount} reviews)</p>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-salon-900/60 border border-salon-800/80 text-xs space-y-1.5">
-                  <div className="flex items-center justify-between text-salon-300">
-                    <span>Mon - Fri Shifts:</span>
-                    <span className="font-semibold text-slate-100">09:00 AM - 07:00 PM</span>
-                  </div>
-                  <div className="flex items-center justify-between text-salon-300">
-                    <span>Saturday Shift:</span>
-                    <span className="font-semibold text-slate-100">10:00 AM - 06:00 PM</span>
-                  </div>
-                  <div className="flex items-center justify-between text-salon-300">
-                    <span>Scheduled Break:</span>
-                    <span className="font-semibold text-amber-400">
-                      {st.breakIntervals[0]?.start} - {st.breakIntervals[0]?.end} ({st.breakIntervals[0]?.label})
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {st.specialties.map((spec, i) => (
-                    <span
-                      key={i}
-                      className="px-2 py-0.5 rounded-md bg-salon-800 text-salon-300 text-[10px]"
-                    >
-                      {spec}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-xl font-bold text-slate-100">
+              Specialists & Working Shifts ({staff.length})
+            </h2>
+            <button
+              onClick={() => {
+                setEditingStaff({
+                  id: `staff_${Date.now()}`,
+                  tenantId: activeTenant.id,
+                  name: '',
+                  title: '',
+                  gender: 'female',
+                  avatarUrl: '',
+                  specialties: [],
+                  rating: 5.0,
+                  reviewCount: 0,
+                  bio: '',
+                  workingHours: {
+                    monday: { isOpen: true, startHour: 9, endHour: 19 },
+                    tuesday: { isOpen: true, startHour: 9, endHour: 19 },
+                    wednesday: { isOpen: true, startHour: 9, endHour: 19 },
+                    thursday: { isOpen: true, startHour: 9, endHour: 19 },
+                    friday: { isOpen: true, startHour: 9, endHour: 19 },
+                    saturday: { isOpen: true, startHour: 9, endHour: 18 },
+                    sunday: { isOpen: false, startHour: 9, endHour: 18 },
+                  },
+                  breakIntervals: [{ start: '13:00', end: '14:00', label: 'Lunch Break' }],
+                  isActive: true,
+                });
+                setShowStaffModal(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Specialist</span>
+            </button>
           </div>
+
+          {staff.length === 0 ? (
+            <div className="glass-panel rounded-2xl p-12 text-center border border-salon-800 space-y-3">
+              <Users className="w-8 h-8 text-salon-600 mx-auto" />
+              <h3 className="font-serif text-lg font-bold text-slate-200">No Specialists Added Yet</h3>
+              <p className="text-xs text-salon-400 max-w-sm mx-auto">
+                Click "Add Specialist" to create your first stylist profile with working hours and break schedules.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {staff.map((st) => (
+                <div
+                  key={st.id}
+                  className="glass-panel rounded-2xl p-5 border border-salon-800 space-y-4 hover:border-gold-500/40 transition-all"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <img
+                        src={st.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80'}
+                        alt={st.name}
+                        className="w-12 h-12 rounded-full object-cover border border-gold-500/30 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-serif text-base font-bold text-slate-100 truncate">{st.name}</h3>
+                          {st.gender && (
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                              st.gender === 'female' 
+                                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' 
+                                : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                            }`}>
+                              {st.gender === 'female' ? 'Female' : 'Male'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-gold-400 truncate">{st.title}</p>
+                        <p className="text-[11px] text-salon-400 mt-0.5">★ {st.rating} ({st.reviewCount} reviews)</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        onClick={() => {
+                          setEditingStaff({ ...st });
+                          setShowStaffModal(true);
+                        }}
+                        className="p-1.5 rounded-lg bg-salon-800 hover:bg-salon-700 text-slate-300 transition-colors"
+                        title="Edit Specialist"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (confirm(`Delete ${st.name}? This will also remove their schedule and any future bookings.`)) {
+                            bookingService.deleteStaff(st.id);
+                            showToast(`Deleted specialist ${st.name}`);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                        title="Delete Specialist"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-salon-900/60 border border-salon-800/80 text-xs space-y-2">
+                    <div className="grid grid-cols-2 gap-2 text-salon-300">
+                      <span>Mon - Fri:</span>
+                      <span className="font-semibold text-slate-100 text-right">
+                        {st.workingHours.monday.isOpen 
+                          ? `${st.workingHours.monday.startHour}:00 - ${st.workingHours.monday.endHour}:00`
+                          : 'Closed'}
+                      </span>
+                      <span>Saturday:</span>
+                      <span className="font-semibold text-slate-100 text-right">
+                        {st.workingHours.saturday.isOpen 
+                          ? `${st.workingHours.saturday.startHour}:00 - ${st.workingHours.saturday.endHour}:00`
+                          : 'Closed'}
+                      </span>
+                      <span>Sunday:</span>
+                      <span className="font-semibold text-slate-100 text-right">
+                        {st.workingHours.sunday.isOpen 
+                          ? `${st.workingHours.sunday.startHour}:00 - ${st.workingHours.sunday.endHour}:00`
+                          : 'Closed'}
+                      </span>
+                    </div>
+                    
+                    {st.breakIntervals.length > 0 && (
+                      <div className="border-t border-salon-800 pt-2 space-y-1">
+                        <div className="flex items-center gap-2 text-amber-400 font-semibold text-xs">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Break Intervals:</span>
+                        </div>
+                        {st.breakIntervals.map((br, idx) => (
+                          <div key={idx} className="pl-6 flex items-center gap-2 text-salon-300">
+                            <span className="font-mono text-amber-300">{br.start} - {br.end}</span>
+                            <span className="text-[10px] text-salon-500">({br.label || 'Break'})</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {st.specialties.map((spec, i) => (
+                      <span
+                        key={i}
+                        className="px-2 py-0.5 rounded-md bg-salon-800 text-salon-300 text-[10px]"
+                      >
+                        {spec}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1427,6 +1530,332 @@ const ServiceEditModal: React.FC<{
           >
             Save Changes
           </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// Subcomponent: Staff Edit Modal
+const StaffEditModal: React.FC<{
+  staff: StaffMember;
+  activeTenant: Tenant;
+  onClose: () => void;
+  onSave: (staff: StaffMember) => void;
+}> = ({ staff, activeTenant, onClose, onSave }) => {
+  const [form, setForm] = useState<StaffMember>({ ...staff });
+  const [breakIntervals, setBreakIntervals] = useState<BreakInterval[]>(staff.breakIntervals || [{ start: '13:00', end: '14:00', label: 'Lunch Break' }]);
+
+  const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+
+  const addBreakInterval = () => {
+    setBreakIntervals([...breakIntervals, { start: '13:00', end: '14:00', label: 'Break' }]);
+  };
+
+  const removeBreakInterval = (index: number) => {
+    setBreakIntervals(breakIntervals.filter((_, i) => i !== index));
+  };
+
+  const updateBreakInterval = (index: number, field: keyof BreakInterval, value: string) => {
+    const updated = [...breakIntervals];
+    updated[index] = { ...updated[index], [field]: value };
+    setBreakIntervals(updated);
+  };
+
+  const handleSave = () => {
+    const updatedStaff = {
+      ...form,
+      breakIntervals,
+      tenantId: form.tenantId || activeTenant.id,
+    };
+    onSave(updatedStaff);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
+      <div className="w-full max-w-3xl max-h-[90vh] rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 overflow-y-auto">
+        <div className="flex items-center justify-between">
+          <h3 className="font-serif text-xl font-bold gold-gradient-text">
+            {staff.name ? 'Edit Specialist' : 'Add New Specialist'}
+          </h3>
+          <button onClick={onClose} className="p-1.5 rounded-full text-salon-400 hover:text-white hover:bg-salon-800">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-4 text-xs">
+          {/* Basic Info */}
+          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <h4 className="font-bold text-gold-400 flex items-center gap-2">
+              <UserIcon className="w-4 h-4" />
+              Basic Information
+            </h4>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Title / Role</label>
+                <input
+                  type="text"
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  placeholder="e.g. Senior Hair Stylist"
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Gender</label>
+                <select
+                  value={form.gender || 'female'}
+                  onChange={(e) => setForm({ ...form, gender: e.target.value as 'female' | 'male' })}
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                >
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Avatar URL</label>
+                <input
+                  type="url"
+                  value={form.avatarUrl || ''}
+                  onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })}
+                  placeholder="https://images.unsplash.com/..."
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Bio / Description</label>
+              <textarea
+                rows={2}
+                value={form.bio || ''}
+                onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                placeholder="Brief description for customer-facing profile"
+                className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400 resize-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Rating</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="5"
+                  value={form.rating}
+                  onChange={(e) => setForm({ ...form, rating: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Review Count</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={form.reviewCount}
+                  onChange={(e) => setForm({ ...form, reviewCount: Number(e.target.value) })}
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Status</label>
+                <select
+                  value={form.isActive ? 'active' : 'inactive'}
+                  onChange={(e) => setForm({ ...form, isActive: e.target.value === 'active' })}
+                  className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Specialties */}
+          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <h4 className="font-bold text-gold-400 flex items-center gap-2">
+              <Sparkles className="w-4 h-4" />
+              Specialties (comma-separated)
+            </h4>
+            <input
+              type="text"
+              value={form.specialties.join(', ')}
+              onChange={(e) => setForm({ ...form, specialties: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })}
+              placeholder="Bridal Dressing, Hair Colour, Keratin Treatment, Gents Cut & Beard"
+              className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+            />
+          </div>
+
+          {/* Working Hours */}
+          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <h4 className="font-bold text-gold-400 flex items-center gap-2">
+              <Clock className="w-4 h-4" />
+              Working Hours (per day)
+            </h4>
+            <div className="space-y-2">
+              {days.map((day) => {
+                const daySchedule = form.workingHours[day];
+                const capitalizedDay = day.charAt(0).toUpperCase() + day.slice(1);
+                return (
+                  <div key={day} className="grid grid-cols-4 gap-2 items-center p-2 rounded-lg bg-salon-900/50 border border-salon-800/50">
+                    <label className="text-xs text-salon-300 font-medium w-full sm:w-auto">
+                      <input
+                        type="checkbox"
+                        checked={daySchedule.isOpen}
+                        onChange={(e) => setForm({ 
+                          ...form, 
+                          workingHours: { 
+                            ...form.workingHours, 
+                            [day]: { ...daySchedule, isOpen: e.target.checked } 
+                          } 
+                        })}
+                        className="w-4 h-4 accent-gold-500 mr-2"
+                      />
+                      <span className="font-semibold">{capitalizedDay}</span>
+                    </label>
+                    {daySchedule.isOpen && (
+                      <>
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs text-salon-400">From</span>
+                          <select
+                            value={daySchedule.startHour}
+                            onChange={(e) => setForm({ 
+                              ...form, 
+                              workingHours: { 
+                                ...form.workingHours, 
+                                [day]: { ...daySchedule, startHour: Number(e.target.value) } 
+                              } 
+                            })}
+                            className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                          >
+                            {Array.from({ length: 14 }, (_, i) => i + 6).map(h => (
+                              <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs text-salon-400">To</span>
+                          <select
+                            value={daySchedule.endHour}
+                            onChange={(e) => setForm({ 
+                              ...form, 
+                              workingHours: { 
+                                ...form.workingHours, 
+                                [day]: { ...daySchedule, endHour: Number(e.target.value) } 
+                              } 
+                            })}
+                            className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                          >
+                            {Array.from({ length: 14 }, (_, i) => i + 11).map(h => (
+                              <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
+                    )}
+                    {!daySchedule.isOpen && (
+                      <span className="text-xs text-salon-500 col-span-3">Closed</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Break Intervals */}
+          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="font-bold text-gold-400 flex items-center gap-2">
+                <Coffee className="w-4 h-4" />
+                Break Intervals (Lunch / Breaks)
+              </h4>
+              <button
+                type="button"
+                onClick={addBreakInterval}
+                className="px-3 py-1.5 rounded-lg bg-gold-500/15 text-gold-300 border border-gold-500/30 text-xs font-semibold flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Break
+              </button>
+            </div>
+
+            {breakIntervals.length === 0 ? (
+              <p className="text-xs text-salon-400 text-center py-4">No break intervals configured. Click "Add Break" to create one.</p>
+            ) : (
+              <div className="space-y-2">
+                {breakIntervals.map((br, idx) => (
+                  <div key={idx} className="flex items-center gap-2 p-2 rounded-lg bg-salon-900 border border-salon-800">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-salon-400">Start</span>
+                      <input
+                        type="time"
+                        value={br.start}
+                        onChange={(e) => updateBreakInterval(idx, 'start', e.target.value)}
+                        className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-gold-400 w-24"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-salon-400">End</span>
+                      <input
+                        type="time"
+                        value={br.end}
+                        onChange={(e) => updateBreakInterval(idx, 'end', e.target.value)}
+                        className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-gold-400 w-24"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 flex-1">
+                      <span className="text-xs text-salon-400">Label</span>
+                      <input
+                        type="text"
+                        value={br.label || ''}
+                        onChange={(e) => updateBreakInterval(idx, 'label', e.target.value)}
+                        placeholder="e.g. Lunch Break"
+                        className="w-full px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeBreakInterval(idx)}
+                      className="p-1.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                      title="Remove break"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl bg-salon-800 text-salon-300 hover:text-white"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+            >
+              Save Specialist
+            </button>
+          </div>
         </div>
       </div>
     </div>
