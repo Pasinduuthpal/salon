@@ -6,16 +6,19 @@ import { getAnalytics, Analytics, isSupported } from 'firebase/analytics';
 import { getMessaging, Messaging } from 'firebase/messaging';
 
 export const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCsoexM3FipwU1P6CEF_1GCX1Q6gnbwJBY",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "saloon-b77ad.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "saloon-b77ad",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "saloon-b77ad.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "970863751547",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:970863751547:web:e8b7740a658822cb52cdde",
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-84ZMCSC6T7"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || ""
 };
 
-export const isFirebaseConfigured = true;
+export const isFirebaseConfigured = !!(
+  import.meta.env.VITE_FIREBASE_API_KEY &&
+  import.meta.env.VITE_FIREBASE_PROJECT_ID
+);
 
 let app: FirebaseApp;
 let db: Firestore;

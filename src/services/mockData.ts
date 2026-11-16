@@ -29,6 +29,7 @@ export const INITIAL_TENANTS: Tenant[] = [
     currency: 'LKR',
     timezone: 'Asia/Colombo',
     themeColor: '#D4AF37',
+    schemaVersion: 1,
     createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
   },
   {
@@ -57,6 +58,7 @@ export const INITIAL_TENANTS: Tenant[] = [
     currency: 'LKR',
     timezone: 'Asia/Colombo',
     themeColor: '#D4AF37',
+    schemaVersion: 1,
     createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
   }
 ];
@@ -404,7 +406,7 @@ export const INITIAL_STAFF: StaffMember[] = [
     reviewCount: 340,
     bio: 'Founder and chief bridal stylist with extensive expertise in bridal transformations, advanced skincare with high frequency and galvanic machines, and professional academy instruction.',
     workingHours: {
-      monday: CLOSED_SCHEDULE, // Closed on Mondays
+      monday: STANDARD_SCHEDULE, // Open on Mondays
       tuesday: STANDARD_SCHEDULE,
       wednesday: STANDARD_SCHEDULE,
       thursday: STANDARD_SCHEDULE,
@@ -427,12 +429,12 @@ export const INITIAL_STAFF: StaffMember[] = [
     reviewCount: 285,
     bio: 'Master barber and styling artisan specializing in modern gents haircuts, beard architecture, conditioning oil therapies, and hair color.',
     workingHours: {
-      monday: CLOSED_SCHEDULE, // Closed on Mondays
+      monday: STANDARD_SCHEDULE, // Open on Mondays
       tuesday: STANDARD_SCHEDULE,
       wednesday: STANDARD_SCHEDULE,
       thursday: STANDARD_SCHEDULE,
       friday: STANDARD_SCHEDULE,
-      saturday: { isOpen: true, startHour: 9, endHour: 19 },
+      saturday: { isOpen: true, startHour: 8, endHour: 19 },
       sunday: { isOpen: true, startHour: 9, endHour: 18 },
     },
     breakIntervals: [{ start: '13:30', end: '14:30', label: 'Lunch Break' }],

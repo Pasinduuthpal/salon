@@ -169,6 +169,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     localStorage.removeItem(STORAGE_DEMO_USER_KEY);
     setUser(null);
+    // Clean up all Firestore real-time listeners to prevent memory leaks
+    // and stale reads from the previous user's tenant data.
+    bookingService.cleanup();
     if (auth) {
       await signOut(auth);
     }
@@ -176,8 +179,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   /**
    * Fast Demo Role Switcher (Super Admin, Salon Owner, Customer)
+   * Only available in development mode — disabled in production builds.
    */
   const switchDemoRole = (role: UserRole, tenantId: string | null = null) => {
+    if (import.meta.env.DEV !== true) {
+      console.warn('Demo role switcher is disabled in production builds.');
+      return;
+    }
+
     let mockName = 'Platform Super Admin';
     let mockEmail = 'admin@aurasalon.com';
     let mockPhoto = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';

@@ -101,6 +101,7 @@ export interface Tenant {
   currency: string; // "LKR"
   timezone?: string; // IANA timezone, e.g. "Asia/Colombo" (default: "Asia/Colombo")
   themeColor?: string;
+  schemaVersion?: number; // Schema version for migration tracking
   createdAt: string;
   updatedAt?: string;
 }
@@ -240,4 +241,22 @@ export interface PlatformPayoutRecord {
   note?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+/**
+ * Result wrapper for paginated queries.
+ * page: current page number (1-based)
+ * pageSize: items per page
+ * totalItems: total count across all pages
+ * totalPages: total number of pages
+ * data: items for the current page
+ * hasMore: true if there are more pages after the current one
+ */
+export interface PaginatedResult<T> {
+  data: T[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  hasMore: boolean;
 }

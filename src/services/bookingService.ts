@@ -11,7 +11,8 @@ import {
   AppointmentStatus,
   AdvancePaymentStatus,
   PlatformPayoutRecord,
-  Customer
+  Customer,
+  PaginatedResult
 } from '../types';
 import { 
   INITIAL_TENANTS,
@@ -42,6 +43,33 @@ const STORAGE_APPOINTMENTS_KEY = 'tharunya_salon_appointments_v5_official';
 const STORAGE_LOCKS_KEY = 'tharunya_salon_locks_v5_official';
 const STORAGE_PAYOUTS_KEY = 'tharunya_salon_payouts_v5_official';
 const STORAGE_CUSTOMERS_KEY = 'tharunya_salon_customers_v5_official';
+
+// Schema version for Firestore + localStorage migration tracking.
+// Increment this whenever the data model changes and add a migration step.
+const SCHEMA_VERSION = 1;
+
+/**
+ * Applies incremental schema migrations to a tenant document.
+ * Each migration step runs only if the tenant's schemaVersion is less than
+ * the step's target version. This ensures safe, idempotent evolution of
+ * existing tenant records without data loss.
+ *
+ * Steps:
+ *   v1: Add default timezone ('Asia/Colombo') and schemaVersion = 1
+ */
+function migrateTenant(tenant: Tenant): Tenant {
+  let migrated = { ...tenant };
+
+  // v1: Add default timezone if missing
+  if ((migrated.schemaVersion ?? 0) < 1) {
+    if (!migrated.timezone) {
+      migrated.timezone = 'Asia/Colombo';
+    }
+    migrated.schemaVersion = SCHEMA_VERSION;
+  }
+
+  return migrated;
+}
 
 class BookingService {
   private tenants: Tenant[] = [];
@@ -97,7 +125,11 @@ class BookingService {
           let hasChanges = false;
           snapshot.forEach((docSnap) => {
             const data = docSnap.data() as Tenant;
-            const tenantObj: Tenant = { ...data, id: docSnap.id };
+            let tenantObj: Tenant = { ...data, id: docSnap.id };
+
+            // Apply schema migration to remote tenant data
+            tenantObj = migrateTenant(tenantObj);
+
             const idx = this.tenants.findIndex((t) => t.id === tenantObj.id);
             if (idx >= 0) {
               // Only overwrite local if remote updatedAt is newer (last-write-wins)
@@ -296,6 +328,9 @@ class BookingService {
         }
         return t;
       });
+
+      // Apply schema migrations to all tenants
+      this.tenants = this.tenants.map((t) => migrateTenant(t));
       
       const storedActiveTenant = localStorage.getItem(STORAGE_ACTIVE_TENANT_KEY);
       if (storedActiveTenant && this.tenants.some((t) => t.id === storedActiveTenant)) {
@@ -431,10 +466,20 @@ class BookingService {
     const idx = this.tenants.findIndex((t) => t.id === tenant.id);
     let updatedTenant: Tenant;
     if (idx >= 0) {
-      updatedTenant = { ...this.tenants[idx], ...tenant, updatedAt: new Date().toISOString() };
+      updatedTenant = {
+        ...this.tenants[idx],
+        ...tenant,
+        updatedAt: new Date().toISOString(),
+        schemaVersion: SCHEMA_VERSION,
+      };
       this.tenants[idx] = updatedTenant;
     } else {
-      updatedTenant = { ...tenant, createdAt: new Date().toISOString() };
+      updatedTenant = {
+        ...tenant,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        schemaVersion: SCHEMA_VERSION,
+      };
       this.tenants.push(updatedTenant);
     }
     this.saveState();
@@ -523,6 +568,27 @@ class BookingService {
     return this.services.filter((s) => !s.tenantId || s.tenantId === targetTenant);
   }
 
+  public getServicesPaginated(
+    tenantId?: string,
+    page: number = 1,
+    pageSize: number = 20
+  ): PaginatedResult<Service> {
+    const targetTenant = tenantId || this.activeTenantId;
+    const all = this.services.filter((s) => !s.tenantId || s.tenantId === targetTenant);
+    const totalItems = all.length;
+    const totalPages = Math.ceil(totalItems / pageSize);
+    const startIndex = (page - 1) * pageSize;
+    const data = all.slice(startIndex, startIndex + pageSize);
+    return {
+      data,
+      page,
+      pageSize,
+      totalItems,
+      totalPages,
+      hasMore: page < totalPages,
+    };
+  }
+
   public getServiceById(id: string, tenantId?: string): Service | undefined {
     return this.services.find((s) => s.id === id && (!tenantId || !s.tenantId || s.tenantId === tenantId));
   }
@@ -574,6 +640,27 @@ class BookingService {
     return this.staff.filter((st) => !st.tenantId || st.tenantId === targetTenant);
   }
 
+  public getStaffPaginated(
+    tenantId?: string,
+    page: number = 1,
+    pageSize: number = 20
+  ): PaginatedResult<StaffMember> {
+    const targetTenant = tenantId || this.activeTenantId;
+    const all = this.staff.filter((st) => !st.tenantId || st.tenantId === targetTenant);
+    const totalItems = all.length;
+    const totalPages = Math.ceil(totalItems / pageSize);
+    const startIndex = (page - 1) * pageSize;
+    const data = all.slice(startIndex, startIndex + pageSize);
+    return {
+      data,
+      page,
+      pageSize,
+      totalItems,
+      totalPages,
+      hasMore: page < totalPages,
+    };
+  }
+
   public getStaffById(id: string, tenantId?: string): StaffMember | undefined {
     return this.staff.find((st) => st.id === id && (!tenantId || !st.tenantId || st.tenantId === tenantId));
   }
@@ -623,6 +710,35 @@ class BookingService {
     return this.customers
       .filter((c) => c.tenantId === targetTenant)
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  public getCustomersPaginated(
+    tenantId?: string,
+    page: number = 1,
+    pageSize: number = 20,
+    includeAllForSuperAdmin: boolean = false
+  ): PaginatedResult<Customer> {
+    const targetTenant = tenantId || this.activeTenantId;
+    let all: Customer[];
+    if (includeAllForSuperAdmin) {
+      all = [...this.customers].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } else {
+      all = this.customers
+        .filter((c) => c.tenantId === targetTenant)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+    const totalItems = all.length;
+    const totalPages = Math.ceil(totalItems / pageSize);
+    const startIndex = (page - 1) * pageSize;
+    const data = all.slice(startIndex, startIndex + pageSize);
+    return {
+      data,
+      page,
+      pageSize,
+      totalItems,
+      totalPages,
+      hasMore: page < totalPages,
+    };
   }
 
   public getCustomerById(id: string, tenantId?: string): Customer | undefined {
@@ -926,6 +1042,29 @@ class BookingService {
     return this.appointments
       .filter((a) => !a.tenantId || a.tenantId === targetTenant)
       .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  }
+
+  public getAppointmentsPaginated(
+    tenantId?: string,
+    page: number = 1,
+    pageSize: number = 20
+  ): PaginatedResult<Appointment> {
+    const targetTenant = tenantId || this.activeTenantId;
+    const all = this.appointments
+      .filter((a) => !a.tenantId || a.tenantId === targetTenant)
+      .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+    const totalItems = all.length;
+    const totalPages = Math.ceil(totalItems / pageSize);
+    const startIndex = (page - 1) * pageSize;
+    const data = all.slice(startIndex, startIndex + pageSize);
+    return {
+      data,
+      page,
+      pageSize,
+      totalItems,
+      totalPages,
+      hasMore: page < totalPages,
+    };
   }
 
   public getAllSystemAppointments(): Appointment[] {
@@ -1375,9 +1514,56 @@ class BookingService {
     return this.payouts;
   }
 
+  public getPayoutsPaginated(
+    tenantId?: string,
+    page: number = 1,
+    pageSize: number = 20
+  ): PaginatedResult<PlatformPayoutRecord> {
+    let all: PlatformPayoutRecord[];
+    if (tenantId) {
+      all = this.payouts.filter((p) => p.tenantId === tenantId);
+    } else {
+      all = this.payouts;
+    }
+    const totalItems = all.length;
+    const totalPages = Math.ceil(totalItems / pageSize);
+    const startIndex = (page - 1) * pageSize;
+    const data = all.slice(startIndex, startIndex + pageSize);
+    return {
+      data,
+      page,
+      pageSize,
+      totalItems,
+      totalPages,
+      hasMore: page < totalPages,
+    };
+  }
+
   // ==========================================
   // --- RESET & UTILITIES ---
   // ==========================================
+
+  /**
+   * Cleans up all Firestore real-time listeners and resets subscription tracking.
+   * Should be called on user logout to prevent memory leaks and stale reads
+   * from listeners attached to the previous user's tenant data.
+   */
+  public cleanup() {
+    // Unsubscribe all tenant appointment listeners
+    this.appointmentListeners.forEach((unsub, tenantId) => {
+      try {
+        unsub();
+      } catch (e) {
+        console.warn(`Error unsubscribing appointments for ${tenantId}:`, e);
+      }
+    });
+    this.appointmentListeners.clear();
+
+    // Reset subcollection tracking so new users can re-subscribe
+    this.syncedSubcollections.clear();
+
+    console.log('BookingService: All Firestore listeners cleaned up.');
+  }
 
   public resetToDefaults() {
     // Use spread syntax to create shallow copies, preventing mutation of

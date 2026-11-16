@@ -137,6 +137,29 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
+    // Validate phone number format (Sri Lankan: +94 XX XXX XXXX or 0XX XXX XXXX)
+    const phoneDigits = customerPhone.trim().replace(/[^0-9]/g, '');
+    const isValidSLPhone = /^(\+94|0)(7[0-8]|1[1-2]|2[1-5]|3[1-7]|4[1-7]|5[1-7]|6[3-7]|8[0-9]|9[0-9])[0-9]{7,8}$/.test(phoneDigits) || /^(\+94|0)\d{9,10}$/.test(phoneDigits);
+    if (!isValidSLPhone) {
+      setErrorMsg('Please enter a valid Sri Lankan phone number (e.g., +94 77 123 4567).');
+      return;
+    }
+
+    // Validate selected time is not in the past (tenant-local time)
+    const now = new Date();
+    const selectedTime = new Date(selectedTimeIso);
+    if (selectedTime <= now) {
+      setErrorMsg('Selected time has already passed. Please choose a future time slot.');
+      return;
+    }
+
+    // Validate selected slot is available
+    const selectedSlot = slots.find((s) => s.timeIso === selectedTimeIso);
+    if (!selectedSlot || !selectedSlot.isAvailable) {
+      setErrorMsg('This time slot is no longer available. Please choose another time.');
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
 

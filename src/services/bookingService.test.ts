@@ -374,4 +374,97 @@ describe('BookingService', () => {
       expect(result[0].name).toBe('Local New');
     });
   });
+
+  describe('pagination', () => {
+    beforeEach(() => {
+      // Create 5 services for tenant 'test-tenant'
+      for (let i = 1; i <= 5; i++) {
+        bookingService.saveService(makeService({
+          id: `srv_${i}`,
+          name: `Service ${i}`,
+          price: i * 1000,
+        }));
+      }
+      // Create 5 staff members
+      for (let i = 1; i <= 5; i++) {
+        bookingService.saveStaff(makeStaff({
+          id: `staff_${i}`,
+          name: `Staff ${i}`,
+        }));
+      }
+      // Create 5 customers
+      for (let i = 1; i <= 5; i++) {
+        bookingService.saveCustomer({
+          id: `cust_${i}`,
+          tenantId: 'test-tenant',
+          name: `Customer ${i}`,
+          phone: `+94 77 100 000${i}`,
+          totalVisits: i,
+          totalSpent: i * 1000,
+          firstVisit: new Date().toISOString(),
+          lastVisit: new Date().toISOString(),
+          preferredStaffId: undefined,
+          preferredServices: [],
+          tags: [],
+          source: 'web',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      bookingService.saveTenant(makeTenant());
+    });
+
+    it('getServicesPaginated should return page 1 with pageSize 2', () => {
+      const result = bookingService.getServicesPaginated('test-tenant', 1, 2);
+      expect(result.data.length).toBe(2);
+      expect(result.totalItems).toBe(5);
+      expect(result.totalPages).toBe(3);
+      expect(result.hasMore).toBe(true);
+      expect(result.data[0].name).toBe('Service 1');
+      expect(result.data[1].name).toBe('Service 2');
+    });
+
+    it('getServicesPaginated should return empty on last page', () => {
+      const result = bookingService.getServicesPaginated('test-tenant', 3, 2);
+      expect(result.data.length).toBe(1);
+      expect(result.hasMore).toBe(false);
+    });
+
+    it('getServicesPaginated should return empty when page exceeds total', () => {
+      const result = bookingService.getServicesPaginated('test-tenant', 5, 2);
+      expect(result.data.length).toBe(0);
+      expect(result.hasMore).toBe(false);
+    });
+
+    it('getStaffPaginated should paginate staff', () => {
+      const result = bookingService.getStaffPaginated('test-tenant', 1, 3);
+      expect(result.data.length).toBe(3);
+      expect(result.totalItems).toBe(5);
+      expect(result.totalPages).toBe(2);
+      expect(result.hasMore).toBe(true);
+    });
+
+    it('getCustomersPaginated should paginate customers', () => {
+      const result = bookingService.getCustomersPaginated('test-tenant', 1, 2);
+      expect(result.data.length).toBe(2);
+      expect(result.totalItems).toBe(5);
+      expect(result.hasMore).toBe(true);
+    });
+
+    it('getCustomersPaginated with includeAllForSuperAdmin', () => {
+      const result = bookingService.getCustomersPaginated('test-tenant', 1, 10, true);
+      expect(result.data.length).toBe(5);
+      expect(result.hasMore).toBe(false);
+    });
+
+    it('getPayoutsPaginated should paginate payouts', () => {
+      bookingService.recordTenantPayout('test-tenant', 1000, 'Test payout 1');
+      bookingService.recordTenantPayout('test-tenant', 2000, 'Test payout 2');
+
+      const result = bookingService.getPayoutsPaginated('test-tenant', 1, 1);
+      expect(result.data.length).toBe(1);
+      expect(result.totalItems).toBe(2);
+      expect(result.hasMore).toBe(true);
+    });
+  });
 });

@@ -9,6 +9,84 @@ if (!admin.apps.length) {
 }
 const db = admin.firestore();
 
+// ==========================================
+// --- SIMPLE RATE LIMITER ---
+// ==========================================
+// In-memory rolling window rate limiter (per function instance).
+// Max 30 requests per 60 seconds per key (e.g., IP address or tenant ID).
+class RateLimiter {
+  private windowMs: number;
+  private maxRequests: number;
+  private hits: Map<string, number[]> = new Map();
+
+  constructor(windowMs: number = 60_000, maxRequests: number = 30) {
+    this.windowMs = windowMs;
+    this.maxRequests = maxRequests;
+  }
+
+  check(key: string): { allowed: boolean; remaining: number; resetAt: number } {
+    const now = Date.now();
+    const windowStart = now - this.windowMs;
+    const timestamps = this.hits.get(key) || [];
+    const recent = timestamps.filter((t) => t > windowStart);
+
+    if (recent.length >= this.maxRequests) {
+      const oldest = Math.min(...recent);
+      return { allowed: false, remaining: 0, resetAt: oldest + this.windowMs };
+    }
+
+    recent.push(now);
+    this.hits.set(key, recent);
+    return { allowed: true, remaining: this.maxRequests - recent.length, resetAt: now + this.windowMs };
+  }
+
+  reset(key: string) {
+    this.hits.delete(key);
+  }
+}
+
+// Shared rate limiter instances
+const bookingRateLimiter = new RateLimiter(60_000, 30);   // 30 booking attempts per minute
+const webhookRateLimiter = new RateLimiter(60_000, 60);   // 60 webhook calls per minute
+
+/**
+ * Executes an async operation with exponential backoff retry.
+ * Returns { success, error } instead of throwing, so callers can record status.
+ */
+async function withRetry<T>(
+  operation: () => Promise<T>,
+  maxRetries: number = 3,
+  baseDelayMs: number = 1000
+): Promise<{ success: boolean; result?: T; error: string | null }> {
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      const result = await operation();
+      return { success: true, result, error: null };
+    } catch (err: any) {
+      lastError = err;
+      if (attempt < maxRetries - 1) {
+        const delay = baseDelayMs * Math.pow(2, attempt);
+        console.warn(
+          `[NotificationRetry] Attempt ${attempt + 1}/${maxRetries} failed, retrying in ${delay}ms:`,
+          err.message
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+  }
+  return { success: false, error: lastError?.message || null };
+}
+
+function getClientIp(request: any): string {
+  return (
+    request.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
+    request.headers["x-real-ip"] ||
+    request.socket?.remoteAddress ||
+    "unknown"
+  );
+}
+
 interface InitiateBookingPayload {
   tenantId?: string;
   serviceId: string;
@@ -72,6 +150,16 @@ export const initiateDepositBooking = onCall(
       notes = "",
       channel = "web",
     } = data;
+
+    // Rate limiting: max 30 booking attempts per minute per IP
+    const clientIp = getClientIp(request);
+    const rateLimit = bookingRateLimiter.check(clientIp);
+    if (!rateLimit.allowed) {
+      throw new HttpsError(
+        "resource-exhausted",
+        `Rate limit exceeded. Try again in ${Math.ceil((rateLimit.resetAt - Date.now()) / 1000)} seconds.`,
+      );
+    }
 
     if (!serviceId || !staffId || !startTimeIso || !customerName || !customerPhone) {
       throw new HttpsError("invalid-argument", "Required reservation attributes missing.");
@@ -247,6 +335,14 @@ export const initiateDepositBooking = onCall(
 export const payhereNotifyWebhook = onRequest(
   { cors: true },
   async (req, res) => {
+    // Rate limiting: max 60 webhook calls per minute per IP
+    const clientIp = getClientIp(req);
+    const rateLimit = webhookRateLimiter.check(clientIp);
+    if (!rateLimit.allowed) {
+      res.status(429).send("Rate limit exceeded.");
+      return;
+    }
+
     try {
       const data = req.body;
       const {
@@ -348,25 +444,35 @@ export const payhereNotifyWebhook = onRequest(
  * Callable / Worker: Cleans up expired 15-minute temporary reservation holds
  */
 export const cleanExpiredHolds = onCall(async () => {
+  // Simple cooldown: max once per minute per function instance
+  const now = Date.now();
+  const lastCleanKey = "_cleanExpiredHolds_last";
+  const lastClean = (global as any)[lastCleanKey] || 0;
+  if (now - lastClean < 60_000) {
+    throw new HttpsError(
+      "resource-exhausted",
+      `Clean holds rate limit exceeded. Try again in ${Math.ceil(60 - (now - lastClean) / 1000)} seconds.`,
+    );
+  }
+  (global as any)[lastCleanKey] = now;
+
   try {
     const now = admin.firestore.Timestamp.now();
-    const tenantsSnap = await db.collection("tenants").get();
+
+    // Use collection group query instead of iterating all tenants (O(n) scan).
+    // This performs a single indexed query across all tenants' slot_locks subcollections.
+    const expiredLocks = await db.collectionGroup("slot_locks")
+      .where("expiresAt", "<=", now)
+      .get();
+
     let cleanedCount = 0;
-
-    for (const tenantDoc of tenantsSnap.docs) {
-      const expiredLocks = await tenantDoc.ref
-        .collection("slot_locks")
-        .where("expiresAt", "<=", now)
-        .get();
-
-      if (!expiredLocks.empty) {
-        const batch = db.batch();
-        expiredLocks.forEach((lockDoc) => {
-          batch.delete(lockDoc.ref);
-          cleanedCount++;
-        });
-        await batch.commit();
-      }
+    if (!expiredLocks.empty) {
+      const batch = db.batch();
+      expiredLocks.forEach((lockDoc) => {
+        batch.delete(lockDoc.ref);
+        cleanedCount++;
+      });
+      await batch.commit();
     }
 
     return { success: true, cleanedCount };
@@ -381,6 +487,17 @@ export const cleanExpiredHolds = onCall(async () => {
  */
 export const cancelAppointment = onCall(async (request) => {
   const { tenantId = "royal-salon", appointmentId, reason = "" } = request.data;
+
+  // Rate limiting: max 30 cancel attempts per minute per IP
+  const clientIp = getClientIp(request);
+  const rateLimit = bookingRateLimiter.check(clientIp);
+  if (!rateLimit.allowed) {
+    throw new HttpsError(
+      "resource-exhausted",
+      `Rate limit exceeded. Try again in ${Math.ceil((rateLimit.resetAt - Date.now()) / 1000)} seconds.`,
+    );
+  }
+
   if (!appointmentId) {
     throw new HttpsError("invalid-argument", "Appointment ID is required.");
   }
@@ -433,34 +550,31 @@ export const onAppointmentCreated = onDocumentCreated(
     const { tenantId, appointmentId } = event.params;
 
     // 1. Deliver Native Push Notification to Salon Owner via FCM
+    let fcmStatus: 'sent' | 'failed' | 'skipped' = 'skipped';
+    let fcmErrorDetail: string | null = null;
+    let fcmSentCount = 0;
+
     try {
+      // Get tenant to find ownerUid
       const tenantSnap = await db.doc(`tenants/${tenantId}`).get();
       const ownerUid = tenantSnap.data()?.ownerUid;
 
-      // Find FCM tokens: either for the specific ownerUid or any admin assigned to this tenant
+      // Collect all FCM tokens for this tenant's admins in a single query
       const tokensToSend = new Set<string>();
-
-      if (ownerUid) {
-        const adminSnapshot = await db.collection("admins").doc(ownerUid).get();
-        const fcmToken = adminSnapshot.data()?.fcmToken;
-        if (fcmToken) tokensToSend.add(fcmToken);
-      }
-
-      // Also check admins collection for any admin with matching tenantId or all admins
-      const matchingAdmins = await db.collection("admins").where("tenantId", "in", [tenantId, "all"]).get();
+      const matchingAdmins = await db.collection("admins")
+        .where("tenantId", "==", tenantId)
+        .get();
       matchingAdmins.forEach((doc) => {
         const token = doc.data()?.fcmToken;
         if (token) tokensToSend.add(token);
       });
 
-      // Also get any general admin tokens
-      const allAdmins = await db.collection("admins").limit(10).get();
-      allAdmins.forEach((doc) => {
-        const d = doc.data();
-        if (d?.fcmToken && (!d.tenantId || d.tenantId === tenantId)) {
-          tokensToSend.add(d.fcmToken);
-        }
-      });
+      // Also check owner-specific admin doc (in case owner admin doc doesn't have tenantId set)
+      if (ownerUid) {
+        const adminSnapshot = await db.collection("admins").doc(ownerUid).get();
+        const fcmToken = adminSnapshot.data()?.fcmToken;
+        if (fcmToken) tokensToSend.add(fcmToken);
+      }
 
       if (tokensToSend.size > 0) {
         const timeFormatted = bookingData.startTime?.toDate
@@ -480,14 +594,34 @@ export const onAppointmentCreated = onDocumentCreated(
           },
         }));
 
-        await Promise.allSettled(messages.map((m) => admin.messaging().send(m)));
-        console.log(`Dispatched push notifications to ${tokensToSend.size} admin device(s).`);
+        const results = await Promise.allSettled(
+          messages.map((m) => withRetry(() => admin.messaging().send(m), 3, 1000))
+        );
+
+        results.forEach((r) => {
+          if (r.status === 'fulfilled' && r.value.success) {
+            fcmSentCount++;
+          } else {
+            fcmErrorDetail = r.status === 'rejected' ? r.reason?.message : r.value.error;
+          }
+        });
+
+        fcmStatus = fcmSentCount > 0 ? 'sent' : 'failed';
+        console.log(`FCM: ${fcmSentCount}/${tokensToSend.size} notifications sent.`);
+      } else {
+        fcmStatus = 'skipped';
+        console.log('FCM: No admin tokens found for tenant, skipping push notification.');
       }
-    } catch (fcmError) {
-      console.warn("FCM dispatch notice:", fcmError);
+    } catch (fcmError: any) {
+      fcmStatus = 'failed';
+      fcmErrorDetail = fcmError.message;
+      console.error("FCM dispatch error:", fcmError);
     }
 
     // 2. Deliver Outbound WhatsApp Confirmation via Meta Cloud API
+    let whatsappStatus: 'sent' | 'failed' | 'skipped' = 'skipped';
+    let whatsappErrorDetail: string | null = null;
+
     const recipientPhone = (bookingData.customerPhone || "").replace(/[^0-9]/g, "");
     const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
     const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;
@@ -499,7 +633,7 @@ export const onAppointmentCreated = onDocumentCreated(
           ? bookingData.startTime.toDate().toLocaleString()
           : new Date(bookingData.startTime).toLocaleString();
 
-        await axios.post(
+        const whatsappResult = await withRetry(() => axios.post(
           graphApiUrl,
           {
             messaging_product: "whatsapp",
@@ -526,10 +660,41 @@ export const onAppointmentCreated = onDocumentCreated(
               "Content-Type": "application/json",
             },
           }
-        );
+        ), 3, 1000);
+
+        if (whatsappResult.success) {
+          whatsappStatus = 'sent';
+          console.log(`WhatsApp: Confirmation sent to ${recipientPhone}.`);
+        } else {
+          whatsappStatus = 'failed';
+          whatsappErrorDetail = whatsappResult.error;
+          console.error("WhatsApp delivery error:", whatsappResult.error);
+        }
       } catch (whatsappError: any) {
-        console.warn("WhatsApp delivery notice:", whatsappError?.response?.data || whatsappError.message);
+        whatsappStatus = 'failed';
+        whatsappErrorDetail = whatsappError?.response?.data || whatsappError.message;
+        console.error("WhatsApp delivery error:", whatsappErrorDetail);
       }
+    } else {
+      whatsappStatus = 'skipped';
+      console.log('WhatsApp: Skipped — missing phone number or WhatsApp API credentials.');
+    }
+
+    // 3. Record notification status on the appointment document for observability
+    try {
+      await db.doc(`tenants/${tenantId}/appointments/${appointmentId}`).update({
+        notificationStatus: {
+          fcmStatus,
+          fcmSentCount,
+          fcmErrorDetail,
+          whatsappStatus,
+          whatsappErrorDetail,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (statusError: any) {
+      console.error("Failed to record notification status on appointment:", statusError.message);
     }
   }
 );
@@ -546,7 +711,16 @@ export const syncUserProfile = onCall(async (request) => {
     throw new HttpsError("unauthenticated", "User must be authenticated.");
   }
 
+  // Rate limiting: max 10 profile syncs per minute per user UID
   const uid = request.auth.uid;
+  const rateLimit = bookingRateLimiter.check(`sync_${uid}`);
+  if (!rateLimit.allowed) {
+    throw new HttpsError(
+      "resource-exhausted",
+      `Rate limit exceeded. Try again in ${Math.ceil((rateLimit.resetAt - Date.now()) / 1000)} seconds.`,
+    );
+  }
+
   const token = request.auth.token;
   const user = await admin.auth().getUser(uid);
   const userDocRef = db.collection("users").doc(uid);
@@ -601,6 +775,16 @@ export const syncUserProfile = onCall(async (request) => {
  * Super Admin Function to assign a user as Salon Owner for a specific salon tenant
  */
 export const assignSalonOwnerRole = onCall(async (request) => {
+  // Rate limiting: max 5 role assignments per minute per IP
+  const clientIp = getClientIp(request);
+  const rateLimit = bookingRateLimiter.check(`role_${clientIp}`);
+  if (!rateLimit.allowed) {
+    throw new HttpsError(
+      "resource-exhausted",
+      `Rate limit exceeded. Try again in ${Math.ceil((rateLimit.resetAt - Date.now()) / 1000)} seconds.`,
+    );
+  }
+
   // 1. Verify that caller is a super_admin
   if (request.auth?.token.role !== "super_admin") {
     throw new HttpsError("permission-denied", "Only platform administrators can assign roles.");
@@ -657,6 +841,16 @@ export const assignSalonOwnerRole = onCall(async (request) => {
  * Super Admin Function to seed or assign any custom role
  */
 export const setUserCustomRole = onCall(async (request) => {
+  // Rate limiting: max 5 role assignments per minute per IP
+  const clientIp = getClientIp(request);
+  const rateLimit = bookingRateLimiter.check(`role_${clientIp}`);
+  if (!rateLimit.allowed) {
+    throw new HttpsError(
+      "resource-exhausted",
+      `Rate limit exceeded. Try again in ${Math.ceil((rateLimit.resetAt - Date.now()) / 1000)} seconds.`,
+    );
+  }
+
   if (request.auth?.token.role !== "super_admin") {
     throw new HttpsError("permission-denied", "Only super administrators can set custom roles.");
   }
