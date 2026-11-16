@@ -10,7 +10,8 @@ import {
   ReservationResult,
   AppointmentStatus,
   AdvancePaymentStatus,
-  PlatformPayoutRecord
+  PlatformPayoutRecord,
+  Customer
 } from '../types';
 import { 
   INITIAL_TENANTS,
@@ -26,6 +27,7 @@ import {
   onSnapshot, 
   getDocs, 
   setDoc,
+  deleteDoc,
   query, 
   orderBy 
 } from 'firebase/firestore';
@@ -39,6 +41,7 @@ const STORAGE_STAFF_KEY = 'tharunya_salon_staff_v5_official';
 const STORAGE_APPOINTMENTS_KEY = 'tharunya_salon_appointments_v5_official';
 const STORAGE_LOCKS_KEY = 'tharunya_salon_locks_v5_official';
 const STORAGE_PAYOUTS_KEY = 'tharunya_salon_payouts_v5_official';
+const STORAGE_CUSTOMERS_KEY = 'tharunya_salon_customers_v5_official';
 
 class BookingService {
   private tenants: Tenant[] = [];
@@ -48,7 +51,10 @@ class BookingService {
   private appointments: Appointment[] = [];
   private slotLocks: SlotLock[] = [];
   private payouts: PlatformPayoutRecord[] = [];
+  private customers: Customer[] = [];
   private listeners: Set<() => void> = new Set();
+
+  private appointmentListeners: Map<string, () => void> = new Map();
 
   constructor() {
     this.loadInitialState();
@@ -73,6 +79,30 @@ class BookingService {
               this.tenants.push(tenantObj);
               hasChanges = true;
             }
+
+            // Attach listeners for this tenant's subcollections
+            this.syncTenantAppointments(tenantObj.id);
+            this.syncTenantSubcollection<Service>(tenantObj.id, 'services', (items) => {
+              items.forEach((item) => {
+                const idx = this.services.findIndex((s) => s.id === item.id);
+                if (idx >= 0) this.services[idx] = { ...this.services[idx], ...item };
+                else this.services.push(item);
+              });
+            });
+            this.syncTenantSubcollection<StaffMember>(tenantObj.id, 'staff', (items) => {
+              items.forEach((item) => {
+                const idx = this.staff.findIndex((s) => s.id === item.id);
+                if (idx >= 0) this.staff[idx] = { ...this.staff[idx], ...item };
+                else this.staff.push(item);
+              });
+            });
+            this.syncTenantSubcollection<Customer>(tenantObj.id, 'customers', (items) => {
+              items.forEach((item) => {
+                const idx = this.customers.findIndex((c) => c.id === item.id);
+                if (idx >= 0) this.customers[idx] = { ...this.customers[idx], ...item };
+                else this.customers.push(item);
+              });
+            });
           });
           if (hasChanges) {
             this.saveState();
@@ -81,8 +111,113 @@ class BookingService {
       }, (err) => {
         console.warn('Firestore tenants real-time sync notification:', err.message);
       });
+
+      // Listen for global payouts collection
+      const payoutsCol = collection(db, 'payouts');
+      onSnapshot(payoutsCol, (snapshot) => {
+        snapshot.docChanges().forEach((change) => {
+          const payout = { ...change.doc.data(), id: change.doc.id } as PlatformPayoutRecord;
+          const idx = this.payouts.findIndex((p) => p.id === payout.id);
+          if (change.type === 'added' || change.type === 'modified') {
+            if (idx >= 0) this.payouts[idx] = payout;
+            else this.payouts.unshift(payout);
+          } else if (change.type === 'removed') {
+            if (idx >= 0) this.payouts.splice(idx, 1);
+          }
+        });
+        this.saveState();
+      }, (err) => {
+        console.warn('Firestore payouts sync error:', err.message);
+      });
+
+      // Also ensure active tenant's appointments are actively listened to
+      this.syncTenantAppointments(this.activeTenantId);
     } catch (e) {
-      console.warn('Failed to attach Firestore tenants listener:', e);
+      console.warn('Failed to attach Firestore sync listeners:', e);
+    }
+  }
+
+  private syncedSubcollections: Set<string> = new Set();
+
+  private syncTenantSubcollection<T extends { id: string }>(
+    tenantId: string,
+    subcollection: string,
+    onData: (items: T[]) => void
+  ) {
+    const key = `${tenantId}/${subcollection}`;
+    if (!db || this.syncedSubcollections.has(key)) return;
+    this.syncedSubcollections.add(key);
+    try {
+      const col = collection(db, `tenants/${tenantId}/${subcollection}`);
+      onSnapshot(col, (snapshot) => {
+        const items: T[] = snapshot.docs.map((d) => ({ ...d.data(), id: d.id } as T));
+        if (items.length > 0) {
+          onData(items);
+          this.saveState();
+        }
+      }, (err) => {
+        console.warn(`Firestore ${subcollection} sync error for ${tenantId}:`, err.message);
+      });
+    } catch (e) {
+      console.warn(`Could not attach ${subcollection} listener for ${tenantId}:`, e);
+    }
+  }
+
+  public syncTenantAppointments(tenantId: string) {
+    if (!db || !tenantId || this.appointmentListeners.has(tenantId)) return;
+    try {
+      const apptsCol = collection(db, `tenants/${tenantId}/appointments`);
+      const unsub = onSnapshot(apptsCol, (snapshot) => {
+        let hasChanges = false;
+        snapshot.docChanges().forEach((change) => {
+          const remoteAppt = { ...change.doc.data(), id: change.doc.id } as Appointment;
+          const idx = this.appointments.findIndex((a) => a.id === remoteAppt.id);
+
+          if (change.type === 'added' || change.type === 'modified') {
+            if (idx >= 0) {
+              this.appointments[idx] = { ...this.appointments[idx], ...remoteAppt };
+            } else {
+              this.appointments.unshift(remoteAppt);
+            }
+            hasChanges = true;
+
+            // Also ensure slot lock is maintained in memory for this appointment
+            if (remoteAppt.lockDocumentId) {
+              const lockIdx = this.slotLocks.findIndex((l) => l.id === remoteAppt.lockDocumentId);
+              if (lockIdx === -1) {
+                this.slotLocks.push({
+                  id: remoteAppt.lockDocumentId,
+                  tenantId: remoteAppt.tenantId || tenantId,
+                  appointmentId: remoteAppt.id,
+                  staffId: remoteAppt.staffId,
+                  slotTimestamp: remoteAppt.startTime,
+                  expiresAt: remoteAppt.expiresAt,
+                  createdAt: remoteAppt.createdAt || new Date().toISOString(),
+                });
+              }
+            }
+          } else if (change.type === 'removed') {
+            if (idx >= 0) {
+              const removed = this.appointments[idx];
+              if (removed.lockDocumentId) {
+                this.slotLocks = this.slotLocks.filter((l) => l.id !== removed.lockDocumentId);
+              }
+              this.appointments.splice(idx, 1);
+              hasChanges = true;
+            }
+          }
+        });
+
+        if (hasChanges) {
+          this.saveState();
+        }
+      }, (err) => {
+        console.warn(`Firestore appointments listener error for ${tenantId}:`, err.message);
+      });
+
+      this.appointmentListeners.set(tenantId, unsub);
+    } catch (e) {
+      console.warn(`Could not attach appointment listener for ${tenantId}:`, e);
     }
   }
 
@@ -161,6 +296,9 @@ class BookingService {
           createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
         }
       ];
+
+      const storedCustomers = localStorage.getItem(STORAGE_CUSTOMERS_KEY);
+      this.customers = storedCustomers ? JSON.parse(storedCustomers) : [];
     } catch (e) {
       this.tenants = INITIAL_TENANTS;
       this.activeTenantId = 'salon-tharunya';
@@ -169,6 +307,7 @@ class BookingService {
       this.appointments = INITIAL_APPOINTMENTS;
       this.slotLocks = INITIAL_SLOT_LOCKS;
       this.payouts = [];
+      this.customers = [];
     }
   }
 
@@ -181,6 +320,7 @@ class BookingService {
       localStorage.setItem(STORAGE_APPOINTMENTS_KEY, JSON.stringify(this.appointments));
       localStorage.setItem(STORAGE_LOCKS_KEY, JSON.stringify(this.slotLocks));
       localStorage.setItem(STORAGE_PAYOUTS_KEY, JSON.stringify(this.payouts));
+      localStorage.setItem(STORAGE_CUSTOMERS_KEY, JSON.stringify(this.customers));
       this.notifyListeners();
     } catch (e) {
       console.error('Error persisting salon multi-tenant state:', e);
@@ -328,7 +468,7 @@ class BookingService {
 
   public saveService(service: Service) {
     const targetTenant = service.tenantId || this.activeTenantId;
-    const srvWithTenant = { ...service, tenantId: targetTenant };
+    const srvWithTenant = { ...service, tenantId: targetTenant, updatedAt: new Date().toISOString() };
     const index = this.services.findIndex((s) => s.id === service.id);
     if (index >= 0) {
       this.services[index] = srvWithTenant;
@@ -336,11 +476,27 @@ class BookingService {
       this.services.push(srvWithTenant);
     }
     this.saveState();
+
+    // Sync service to Firestore under tenants/{tenantId}/services
+    if (db) {
+      setDoc(doc(db, `tenants/${targetTenant}/services`, srvWithTenant.id), srvWithTenant, { merge: true }).catch((err) => {
+        console.warn('Firestore saveService error:', err.message);
+      });
+    }
   }
 
   public deleteService(id: string) {
+    const service = this.services.find((s) => s.id === id);
     this.services = this.services.filter((s) => s.id !== id);
     this.saveState();
+
+    // Remove from Firestore
+    if (db && service) {
+      const tenantId = service.tenantId || this.activeTenantId;
+      deleteDoc(doc(db, `tenants/${tenantId}/services`, id)).catch((err) => {
+        console.warn('Firestore deleteService error:', err.message);
+      });
+    }
   }
 
   // ==========================================
@@ -363,7 +519,7 @@ class BookingService {
 
   public saveStaff(staffMember: StaffMember) {
     const targetTenant = staffMember.tenantId || this.activeTenantId;
-    const staffWithTenant = { ...staffMember, tenantId: targetTenant };
+    const staffWithTenant = { ...staffMember, tenantId: targetTenant, updatedAt: new Date().toISOString() };
     const index = this.staff.findIndex((st) => st.id === staffMember.id);
     if (index >= 0) {
       this.staff[index] = staffWithTenant;
@@ -371,11 +527,175 @@ class BookingService {
       this.staff.push(staffWithTenant);
     }
     this.saveState();
+
+    // Sync staff to Firestore under tenants/{tenantId}/staff
+    if (db) {
+      setDoc(doc(db, `tenants/${targetTenant}/staff`, staffWithTenant.id), staffWithTenant, { merge: true }).catch((err) => {
+        console.warn('Firestore saveStaff error:', err.message);
+      });
+    }
   }
 
   public deleteStaff(id: string) {
+    const member = this.staff.find((st) => st.id === id);
     this.staff = this.staff.filter((st) => st.id !== id);
     this.saveState();
+
+    // Remove from Firestore
+    if (db && member) {
+      const tenantId = member.tenantId || this.activeTenantId;
+      deleteDoc(doc(db, `tenants/${tenantId}/staff`, id)).catch((err) => {
+        console.warn('Firestore deleteStaff error:', err.message);
+      });
+    }
+  }
+
+  // ==========================================
+  // --- CUSTOMER MANAGEMENT (Multi-Tenant) ---
+  // ==========================================
+
+  public getCustomers(tenantId?: string, includeAllForSuperAdmin: boolean = false): Customer[] {
+    const targetTenant = tenantId || this.activeTenantId;
+    if (includeAllForSuperAdmin) {
+      return [...this.customers].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+    return this.customers
+      .filter((c) => c.tenantId === targetTenant)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  public getCustomerById(id: string, tenantId?: string): Customer | undefined {
+    const targetTenant = tenantId || this.activeTenantId;
+    return this.customers.find((c) => c.id === id && c.tenantId === targetTenant);
+  }
+
+  public getCustomerByPhone(phone: string, tenantId?: string): Customer | undefined {
+    const targetTenant = tenantId || this.activeTenantId;
+    const normalizedPhone = phone.replace(/[^0-9]/g, '');
+    return this.customers.find((c) => 
+      c.tenantId === targetTenant && c.phone.replace(/[^0-9]/g, '') === normalizedPhone
+    );
+  }
+
+  public getCustomerByPhoneAcrossTenants(phone: string): Customer | undefined {
+    const normalizedPhone = phone.replace(/[^0-9]/g, '');
+    return this.customers.find((c) => c.phone.replace(/[^0-9]/g, '') === normalizedPhone);
+  }
+
+  public saveCustomer(customer: Customer) {
+    const index = this.customers.findIndex((c) => c.id === customer.id);
+    const now = new Date().toISOString();
+    const updated: Customer = index >= 0
+      ? { ...customer, updatedAt: now }
+      : { ...customer, createdAt: now, updatedAt: now };
+
+    if (index >= 0) {
+      this.customers[index] = updated;
+    } else {
+      this.customers.push(updated);
+    }
+    this.saveState();
+
+    // Sync customer to Firestore under tenants/{tenantId}/customers
+    if (db) {
+      const tenantId = updated.tenantId || this.activeTenantId;
+      setDoc(doc(db, `tenants/${tenantId}/customers`, updated.id), updated, { merge: true }).catch((err) => {
+        console.warn('Firestore saveCustomer error:', err.message);
+      });
+    }
+  }
+
+  public deleteCustomer(id: string, tenantId?: string) {
+    const targetTenant = tenantId || this.activeTenantId;
+    this.customers = this.customers.filter((c) => !(c.id === id && c.tenantId === targetTenant));
+    this.saveState();
+
+    // Remove from Firestore
+    if (db) {
+      deleteDoc(doc(db, `tenants/${targetTenant}/customers`, id)).catch((err) => {
+        console.warn('Firestore deleteCustomer error:', err.message);
+      });
+    }
+  }
+
+  public deleteCustomerBySuperAdmin(id: string) {
+    const customer = this.customers.find((c) => c.id === id);
+    this.customers = this.customers.filter((c) => c.id !== id);
+    this.saveState();
+
+    // Remove from Firestore (we need the tenantId to know the path)
+    if (db && customer?.tenantId) {
+      deleteDoc(doc(db, `tenants/${customer.tenantId}/customers`, id)).catch((err) => {
+        console.warn('Firestore deleteCustomerBySuperAdmin error:', err.message);
+      });
+    }
+  }
+
+  public createOrUpdateCustomerFromAppointment(appointment: Appointment) {
+    const tenantId = appointment.tenantId || this.activeTenantId;
+    const existing = this.getCustomerByPhone(appointment.customerPhone, tenantId);
+    
+    if (existing) {
+      // Update existing customer
+      const updated: Customer = {
+        ...existing,
+        name: appointment.customerName,
+        email: appointment.customerEmail || existing.email,
+        totalVisits: existing.totalVisits + 1,
+        totalSpent: existing.totalSpent + (appointment.totalServicePrice || appointment.servicePrice),
+        lastVisit: appointment.startTime,
+        preferredStaffId: appointment.staffId,
+        preferredServices: [...new Set([...existing.preferredServices, appointment.serviceId])],
+        updatedAt: new Date().toISOString(),
+      };
+      this.saveCustomer(updated);
+      return updated;
+    } else {
+      // Create new customer
+      const newCustomer: Customer = {
+        id: `cust_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`,
+        tenantId,
+        name: appointment.customerName,
+        phone: appointment.customerPhone,
+        email: appointment.customerEmail,
+        totalVisits: 1,
+        totalSpent: appointment.totalServicePrice || appointment.servicePrice,
+        lastVisit: appointment.startTime,
+        firstVisit: appointment.startTime,
+        preferredStaffId: appointment.staffId,
+        preferredServices: [appointment.serviceId],
+        tags: [appointment.bookingChannel === 'walk-in' ? 'Walk-in' : 'Online Booking'],
+        source: appointment.bookingChannel,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      this.saveCustomer(newCustomer);
+      return newCustomer;
+    }
+  }
+
+  public getCustomerStats(tenantId?: string, includeAllForSuperAdmin: boolean = false): {
+    totalCustomers: number;
+    totalRevenue: number;
+    avgVisits: number;
+    avgSpent: number;
+    newThisMonth: number;
+  } {
+    const customers = this.getCustomers(tenantId, includeAllForSuperAdmin);
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    
+    const newThisMonth = customers.filter(c => new Date(c.createdAt) >= startOfMonth).length;
+    const totalRevenue = customers.reduce((sum, c) => sum + c.totalSpent, 0);
+    const totalVisits = customers.reduce((sum, c) => sum + c.totalVisits, 0);
+    
+    return {
+      totalCustomers: customers.length,
+      totalRevenue,
+      avgVisits: customers.length > 0 ? totalVisits / customers.length : 0,
+      avgSpent: customers.length > 0 ? totalRevenue / customers.length : 0,
+      newThisMonth,
+    };
   }
 
   // ==========================================
@@ -538,7 +858,7 @@ class BookingService {
     const tenantId = payload.tenantId || this.activeTenantId;
     const tenant = this.getTenantById(tenantId) || this.getActiveTenant();
 
-    // 1. If live Firebase is configured, call Cloud Function v2
+    // 1. If live Firebase is configured, try Cloud Function v2
     if (isFirebaseConfigured && functions) {
       try {
         const bookFn = httpsCallable<any, any>(functions, 'initiateDepositBooking');
@@ -551,6 +871,7 @@ class BookingService {
         return {
           success: true,
           confirmationId: resData.confirmationId || resData.appointmentId,
+          appointmentId: resData.appointmentId,
           scheduledStart: resData.scheduledStart,
           scheduledEnd: resData.scheduledEnd,
           status: resData.status,
@@ -571,15 +892,12 @@ class BookingService {
           } : undefined,
         };
       } catch (error: any) {
-        console.error('Cloud initiateDepositBooking Error:', error);
-        return {
-          success: false,
-          error: error.message || 'Failed to initialize booking on server.',
-        };
+        console.warn('Cloud function unavailable, falling back to local engine:', error.message);
+        // Fall through to local engine instead of returning error
       }
     }
 
-    // 2. Local Multi-Tenant Engine (Sandbox simulation)
+    // 2. Local Multi-Tenant Engine (Sandbox simulation / fallback)
     const { 
       serviceId, 
       staffId, 
@@ -685,6 +1003,9 @@ class BookingService {
     this.slotLocks.push(newLock);
     this.appointments.unshift(newAppointment);
 
+    // Auto-create or update customer from appointment
+    this.createOrUpdateCustomerFromAppointment(newAppointment);
+
     // If deposit was collected via online/payhere, increment tenant balanceOwed
     if (shouldChargeDeposit && depositAmountNum > 0 && !isBankTransfer) {
       const tIdx = this.tenants.findIndex((t) => t.id === tenantId);
@@ -700,6 +1021,11 @@ class BookingService {
         setDoc(doc(db, `tenants/${tenantId}/appointments`, appointmentId), newAppointment, { merge: true }).catch((err) => {
           console.warn('Firestore setDoc appointment note:', err.message);
         });
+
+        // Sync Slot Lock to Firestore
+        setDoc(doc(db, `tenants/${tenantId}/slot_locks`, lockKey), newLock, { merge: true }).catch((err) => {
+          console.warn('Firestore setDoc slot lock note:', err.message);
+        });
       } catch (e) {}
     }
 
@@ -707,6 +1033,7 @@ class BookingService {
       success: true,
       confirmationId: referenceNumber,
       referenceNumber,
+      appointmentId,
       scheduledStart: newAppointment.startTime,
       scheduledEnd: newAppointment.endTime,
       status: 'confirmed',
@@ -760,6 +1087,21 @@ class BookingService {
       }
 
       this.saveState();
+
+      // Sync payment confirmation to Firestore
+      if (db) {
+        setDoc(doc(db, `tenants/${targetTenant}/appointments`, appointmentId), {
+          paymentStatus: 'paid',
+          bookingStatus: 'confirmed',
+          status: 'confirmed',
+          payherePaymentId: paymentId,
+          paidAt: this.appointments[idx].paidAt,
+          updatedAt: this.appointments[idx].updatedAt,
+        }, { merge: true }).catch((err) => {
+          console.warn('Firestore confirmPayHerePayment error:', err.message);
+        });
+      }
+
       return true;
     }
     return false;
@@ -775,7 +1117,8 @@ class BookingService {
         await cancelFn({ appointmentId, reason, tenantId: tenantId || this.activeTenantId });
         return { success: true };
       } catch (error: any) {
-        return { success: false, error: error.message };
+        // Fall through to local engine on failure
+        console.warn('cancelAppointment cloud function unavailable, using local engine:', error.message);
       }
     }
 
@@ -785,19 +1128,40 @@ class BookingService {
     }
 
     const appt = this.appointments[index];
+    const targetTenant = tenantId || appt.tenantId || this.activeTenantId;
+
     if (appt.lockDocumentId) {
       this.slotLocks = this.slotLocks.filter((l) => l.id !== appt.lockDocumentId);
     }
 
+    const now = new Date().toISOString();
     this.appointments[index] = {
       ...appt,
       status: 'cancelled',
       bookingStatus: 'cancelled',
       cancellationReason: reason,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     };
 
     this.saveState();
+
+    // Sync cancellation to Firestore
+    if (db) {
+      setDoc(doc(db, `tenants/${targetTenant}/appointments`, appointmentId), {
+        status: 'cancelled',
+        bookingStatus: 'cancelled',
+        cancellationReason: reason,
+        updatedAt: now,
+      }, { merge: true }).catch((err) => {
+        console.warn('Firestore cancelAppointment error:', err.message);
+      });
+
+      // Also delete the slot lock document if it exists
+      if (appt.lockDocumentId) {
+        deleteDoc(doc(db, `tenants/${targetTenant}/slot_locks`, appt.lockDocumentId)).catch(() => {});
+      }
+    }
+
     return { success: true };
   }
 
@@ -815,6 +1179,17 @@ class BookingService {
         updatedAt: new Date().toISOString(),
       };
       this.saveState();
+
+      if (db) {
+        const tenantId = appt.tenantId || this.activeTenantId;
+        setDoc(doc(db, `tenants/${tenantId}/appointments`, appointmentId), {
+          status,
+          bookingStatus: status === 'cancelled' ? 'cancelled' : 'confirmed',
+          updatedAt: new Date().toISOString(),
+        }, { merge: true }).catch((err) => {
+          console.warn('Firestore update appointment status failed:', err.message);
+        });
+      }
     }
   }
 
@@ -829,6 +1204,17 @@ class BookingService {
         updatedAt: new Date().toISOString(),
       };
       this.saveState();
+
+      if (db) {
+        const tenantId = appt.tenantId || this.activeTenantId;
+        setDoc(doc(db, `tenants/${tenantId}/appointments`, appointmentId), {
+          paymentStatus,
+          advancePaymentStatus: paymentStatus,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true }).catch((err) => {
+          console.warn('Firestore update advance status failed:', err.message);
+        });
+      }
     }
   }
 
@@ -860,6 +1246,24 @@ class BookingService {
     }
 
     this.saveState();
+
+    // Sync payout record and updated tenant balance to Firestore
+    if (db) {
+      // Write payout to global payouts collection
+      setDoc(doc(db, 'payouts', newPayout.id), newPayout).catch((err) => {
+        console.warn('Firestore recordTenantPayout (payout doc) error:', err.message);
+      });
+
+      // Update tenant balanceOwed in Firestore
+      if (tIdx >= 0) {
+        setDoc(doc(db, 'tenants', tenantId), {
+          balanceOwed: this.tenants[tIdx].balanceOwed,
+          updatedAt: new Date().toISOString(),
+        }, { merge: true }).catch((err) => {
+          console.warn('Firestore recordTenantPayout (tenant balance) error:', err.message);
+        });
+      }
+    }
   }
 
   public getPayoutHistory(tenantId?: string): PlatformPayoutRecord[] {

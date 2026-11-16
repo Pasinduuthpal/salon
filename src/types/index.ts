@@ -13,6 +13,25 @@ export interface Service {
   featured?: boolean;
 }
 
+export interface Customer {
+  id: string;
+  tenantId: string;
+  name: string;
+  phone: string;
+  email?: string;
+  notes?: string;
+  totalVisits: number;
+  totalSpent: number;
+  lastVisit?: string;
+  firstVisit: string;
+  preferredStaffId?: string;
+  preferredServices: string[];
+  tags: string[]; // e.g. ["VIP", "Bridal", "Walk-in"]
+  source: 'web' | 'walk-in' | 'whatsapp' | 'admin' | 'referral';
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DaySchedule {
   isOpen: boolean;
   startHour: number; // e.g. 9 for 09:00
@@ -174,6 +193,7 @@ export interface ReservationResult {
   success: boolean;
   confirmationId?: string;
   referenceNumber?: string;
+  appointmentId?: string;
   scheduledStart?: string;
   scheduledEnd?: string;
   status?: string;

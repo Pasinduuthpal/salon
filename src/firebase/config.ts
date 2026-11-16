@@ -3,6 +3,7 @@ import { getFirestore, Firestore } from 'firebase/firestore';
 import { getAuth, Auth } from 'firebase/auth';
 import { getFunctions, Functions } from 'firebase/functions';
 import { getAnalytics, Analytics, isSupported } from 'firebase/analytics';
+import { getMessaging, Messaging } from 'firebase/messaging';
 
 export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCsoexM3FipwU1P6CEF_1GCX1Q6gnbwJBY",
@@ -21,6 +22,7 @@ let db: Firestore;
 let auth: Auth;
 let functions: Functions;
 let analytics: Analytics | null = null;
+let messaging: Messaging | null = null;
 
 try {
   app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
@@ -35,6 +37,14 @@ try {
         console.info("📊 [Firebase Analytics] Initialized successfully");
       }
     });
+
+    try {
+      if ('serviceWorker' in navigator && 'PushManager' in window) {
+        messaging = getMessaging(app);
+      }
+    } catch (e) {
+      console.warn("FCM messaging not supported in this client environment:", e);
+    }
   }
 
   console.info("⚡ [Firebase] Connected to project:", firebaseConfig.projectId);
@@ -42,4 +52,4 @@ try {
   console.error("⚠️ [Firebase] Initialization error:", error);
 }
 
-export { app, db, auth, functions, analytics };
+export { app, db, auth, functions, analytics, messaging };

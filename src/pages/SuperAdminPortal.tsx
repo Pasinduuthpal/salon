@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Tenant, PlatformPayoutRecord, Appointment } from '../types';
+import { Tenant, PlatformPayoutRecord, Appointment, Customer } from '../types';
 import { bookingService } from '../services/bookingService';
 import { 
   Building2, 
@@ -22,14 +22,17 @@ import {
   Landmark,
   CreditCard,
   CheckCircle,
+  Users,
   Building2 as Building2Icon
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { format } from 'date-fns';
 
 export const SuperAdminPortal: React.FC = () => {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [payouts, setPayouts] = useState<PlatformPayoutRecord[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showNewTenantModal, setShowNewTenantModal] = useState(false);
   const [selectedTenantForEdit, setSelectedTenantForEdit] = useState<Tenant | null>(null);
@@ -45,6 +48,7 @@ export const SuperAdminPortal: React.FC = () => {
     setTenants(bookingService.getTenants());
     setPayouts(bookingService.getPayoutHistory());
     setAppointments(bookingService.getAllSystemAppointments());
+    setCustomers(bookingService.getCustomers(undefined, true)); // true = include all for super admin
   };
 
   useEffect(() => {
@@ -82,24 +86,24 @@ export const SuperAdminPortal: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fade-in">
+    <div className="min-h-screen py-4 sm:py-8 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
       
       {/* Toast Alert */}
       {toastMsg && (
-        <div className="fixed top-24 right-6 z-50 p-4 rounded-2xl bg-gold-500 text-salon-950 font-bold text-xs shadow-2xl shadow-gold-500/20 flex items-center gap-2 animate-slide-up border border-gold-400">
-          <Sparkles className="w-4 h-4" />
-          <span>{toastMsg}</span>
+        <div className="fixed top-20 sm:top-24 right-4 sm:right-6 left-4 sm:left-auto z-50 p-3 sm:p-4 rounded-2xl bg-gold-500 text-salon-950 font-bold text-xs shadow-2xl shadow-gold-500/20 flex items-center gap-2 animate-slide-up border border-gold-400 max-w-md sm:max-w-sm">
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span className="truncate">{toastMsg}</span>
         </div>
       )}
 
       {/* Super Admin Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-salon-800 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-salon-800 pb-5 sm:pb-6">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-serif text-3xl font-bold text-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-slate-100">
               Master SaaS Platform Portal
             </h1>
-            <span className="px-3 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 text-xs font-semibold">
+            <span className="px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 text-[11px] font-semibold">
               Super Admin
             </span>
           </div>
@@ -108,24 +112,24 @@ export const SuperAdminPortal: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             onClick={() => {
               setSelectedTenantForOwner(tenants[0] || null);
               setShowAssignOwnerModal(true);
             }}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/40 text-purple-200 text-xs font-bold transition-all"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/40 text-purple-200 text-xs font-bold transition-all whitespace-nowrap"
           >
-            <ShieldCheck className="w-4 h-4 text-purple-400" />
-            <span>Assign Salon Owner Role</span>
+            <ShieldCheck className="w-4 h-4 text-purple-400 shrink-0" />
+            <span>Assign Owner Role</span>
           </button>
 
           <button
             onClick={() => setShowNewTenantModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-md transition-transform active:scale-95"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-md transition-transform active:scale-95 whitespace-nowrap"
           >
-            <Plus className="w-4 h-4" />
-            <span>Onboard New Salon</span>
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>Onboard Salon</span>
           </button>
         </div>
       </div>
@@ -196,26 +200,26 @@ export const SuperAdminPortal: React.FC = () => {
       </div>
 
       {/* Tenants Roster & Management */}
-      <div className="glass-panel rounded-3xl p-6 border border-salon-800 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="glass-panel rounded-3xl p-4 sm:p-6 border border-salon-800 space-y-5 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
-            <h2 className="font-serif text-xl font-bold text-slate-100 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-gold-400" />
-              <span>Multi-Tenant Salon Portfolio ({tenants.length})</span>
+            <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100 flex items-center gap-2">
+              <Layers className="w-5 h-5 text-gold-400 shrink-0" />
+              <span>Multi-Tenant Portfolio ({tenants.length})</span>
             </h2>
             <p className="text-xs text-salon-400 mt-0.5">
               Each salon operates on its isolated slug (`/book/:salonSlug`) with independent pricing and deposit rules.
             </p>
           </div>
 
-          <div className="relative">
+          <div className="relative w-full sm:w-auto">
             <Search className="w-4 h-4 text-salon-400 absolute left-3.5 top-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search salon or slug..."
-              className="pl-9 pr-4 py-2 rounded-xl bg-salon-950 border border-salon-700 text-xs text-slate-100 focus:outline-none focus:border-gold-400 w-64"
+              className="w-full sm:w-64 pl-9 pr-4 py-2 rounded-xl bg-salon-950 border border-salon-700 text-xs text-slate-100 focus:outline-none focus:border-gold-400"
             />
           </div>
         </div>
@@ -353,13 +357,101 @@ export const SuperAdminPortal: React.FC = () => {
         )}
       </div>
 
+      {/* Global Customer Database */}
+      <div className="glass-panel rounded-3xl p-4 sm:p-6 border border-salon-800 space-y-5 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div>
+            <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100 flex items-center gap-2">
+              <Users className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>Global Customer Database ({customers.length})</span>
+            </h2>
+            <p className="text-xs text-salon-400 mt-0.5">
+              All customers across all salons. Auto-created from bookings, walk-ins, and WhatsApp.
+            </p>
+          </div>
+        </div>
+
+        {customers.length === 0 ? (
+          <p className="text-xs text-salon-400 py-4">No customers recorded yet across any salon.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-salon-800 text-salon-400 font-semibold uppercase tracking-wider text-[10px]">
+                  <th className="pb-3">Customer</th>
+                  <th className="pb-3">Salon</th>
+                  <th className="pb-3">Contact</th>
+                  <th className="pb-3">Visits</th>
+                  <th className="pb-3">Total Spent</th>
+                  <th className="pb-3">Last Visit</th>
+                  <th className="pb-3">Source</th>
+                  <th className="pb-3">Tags</th>
+                  <th className="pb-3">Joined</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-salon-800/60 text-slate-200">
+                {customers.map((cust) => {
+                  const tenant = tenants.find((t) => t.id === cust.tenantId);
+                  return (
+                    <tr key={cust.id} className="hover:bg-salon-900/40">
+                      <td className="py-3">
+                        <div className="font-semibold text-slate-100">{cust.name}</div>
+                        <div className="text-[10px] text-salon-500 font-mono">{cust.id.slice(0, 12)}...</div>
+                      </td>
+                      <td className="py-3 font-semibold text-gold-400">{tenant?.name || cust.tenantId}</td>
+                      <td className="py-3 text-salon-300">
+                        <div>{cust.phone}</div>
+                        {cust.email && <div className="text-[10px] text-salon-500">{cust.email}</div>}
+                      </td>
+                      <td className="py-3 font-semibold text-gold-400">{cust.totalVisits}</td>
+                      <td className="py-3 font-semibold text-emerald-400">LKR {cust.totalSpent.toLocaleString()}</td>
+                      <td className="py-3 text-salon-400">
+                        {cust.lastVisit ? format(new Date(cust.lastVisit), 'MMM d, yyyy') : '—'}
+                      </td>
+                      <td className="py-3">
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
+                          cust.source === 'web' ? 'bg-blue-500/15 text-blue-300 border-blue-500/30' :
+                          cust.source === 'walk-in' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' :
+                          cust.source === 'whatsapp' ? 'bg-green-500/15 text-green-300 border-green-500/30' :
+                          'bg-salon-600/15 text-salon-300 border-salon-600/30'
+                        }`}>
+                          {cust.source}
+                        </span>
+                      </td>
+                      <td className="py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {cust.tags.map((tag, i) => (
+                            <span key={i} className="px-1.5 py-0.5 rounded bg-salon-800 text-salon-300 text-[10px] border border-salon-700">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-3 text-salon-400">{format(new Date(cust.createdAt), 'MMM d, yyyy')}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
       {/* DISBURSE PAYOUT MODAL */}
       {selectedTenantForPayout && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-          <div className="w-full max-w-md rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
-            <h3 className="font-serif text-xl font-bold gold-gradient-text">
-              Disburse Platform Deposits
-            </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+          <div className="w-full max-w-md rounded-2xl p-4 sm:p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-serif text-lg sm:text-xl font-bold gold-gradient-text truncate pr-2">
+                Disburse Platform Deposits
+              </h3>
+              <button
+                onClick={() => setSelectedTenantForPayout(null)}
+                className="p-1 rounded-lg text-salon-400 hover:text-white shrink-0"
+              >
+                <span className="text-xl leading-none">&times;</span>
+              </button>
+            </div>
             <p className="text-xs text-salon-300">
               Transfer PayHere collected upfront deposits to <strong>{selectedTenantForPayout.name}</strong>.
             </p>
@@ -476,20 +568,25 @@ const AssignOwnerModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-md rounded-2xl p-6 bg-salon-900 border border-purple-500/40 text-slate-100 shadow-2xl space-y-4">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center">
-            <ShieldCheck className="w-4 h-4" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+      <div className="w-full max-w-md rounded-2xl p-4 sm:p-6 bg-salon-900 border border-purple-500/40 text-slate-100 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-300 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-serif text-base sm:text-lg font-bold text-slate-100">
+                Assign Salon Owner Claim
+              </h3>
+              <p className="text-[10px] sm:text-[11px] text-salon-400">
+                Sets Firebase Auth claim <code>{`{ role: "salon_owner" }`}</code>
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="font-serif text-lg font-bold text-slate-100">
-              Assign Salon Owner Claim
-            </h3>
-            <p className="text-[11px] text-salon-400">
-              Sets Firebase Auth claim <code>{`{ role: "salon_owner", tenantId }`}</code>
-            </p>
-          </div>
+          <button onClick={onClose} className="p-1 rounded-lg text-salon-400 hover:text-white shrink-0">
+            <span className="text-xl leading-none">&times;</span>
+          </button>
         </div>
 
         {error && (
@@ -612,18 +709,23 @@ const NewTenantModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-2xl rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
-        <h3 className="font-serif text-xl font-bold gold-gradient-text">
-          Onboard New Salon Tenant
-        </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+      <div className="w-full max-w-2xl rounded-2xl p-4 sm:p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto my-auto">
+        <div className="flex items-center justify-between">
+          <h3 className="font-serif text-lg sm:text-xl font-bold gold-gradient-text truncate pr-2">
+            Onboard New Salon Tenant
+          </h3>
+          <button onClick={onClose} className="p-1 rounded-lg text-salon-400 hover:text-white shrink-0">
+            <span className="text-xl leading-none">&times;</span>
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           
           {/* Basic Info */}
-          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
             <h4 className="font-bold text-gold-400 flex items-center gap-2">
-              <Building2 className="w-4 h-4" />
+              <Building2 className="w-4 h-4 shrink-0" />
               Basic Information
             </h4>
             

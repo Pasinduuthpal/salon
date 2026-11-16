@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Appointment, 
-  Service, 
-  StaffMember, 
-  SlotLock, 
+import {
+  Appointment,
+  Service,
+  StaffMember,
+  SlotLock,
   AppointmentStatus,
   ServiceCategory,
   Tenant,
@@ -13,27 +13,29 @@ import {
 } from '../types';
 import { bookingService } from '../services/bookingService';
 import { isFirebaseConfigured } from '../firebase/config';
-import { 
-  Calendar, 
-  Clock, 
-  CheckCircle2, 
-  XCircle, 
-  AlertCircle, 
-  Plus, 
-  MessageCircle, 
-  Phone, 
-  ShieldCheck, 
-  Users, 
-  Scissors, 
-  Lock, 
-  Unlock, 
-  DollarSign, 
-  TrendingUp, 
-  Bell, 
-  RefreshCw, 
-  Sliders, 
-  Edit3, 
-  Trash2, 
+import { pushNotificationService } from '../services/pushNotificationService';
+import { useAuth } from '../context/AuthContext';
+import {
+  Calendar,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Plus,
+  MessageCircle,
+  Phone,
+  ShieldCheck,
+  Users,
+  Scissors,
+  Lock,
+  Unlock,
+  DollarSign,
+  TrendingUp,
+  Bell,
+  RefreshCw,
+  Sliders,
+  Edit3,
+  Trash2,
   Sparkles,
   ExternalLink,
   Store,
@@ -51,13 +53,19 @@ import {
   Sunset,
   Moon,
   User as UserIcon,
-  Coffee
+  Coffee,
+  Zap
 } from 'lucide-react';
 import { format, isSameDay, addDays } from 'date-fns';
 
 export const AdminDashboardPage: React.FC = () => {
+  const { user } = useAuth();
   // Navigation tabs in Admin
   const [activeTab, setActiveTab] = useState<'agenda' | 'services' | 'staff' | 'payouts' | 'locks' | 'settings'>('agenda');
+
+  // Push notifications state
+  const [pushStatus, setPushStatus] = useState<NotificationPermission>(pushNotificationService.getPermissionStatus());
+  const [isRegisteringPush, setIsRegisteringPush] = useState(false);
 
   // Tenant state
   const [tenants, setTenants] = useState<Tenant[]>([]);
@@ -195,115 +203,133 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   // Test Web Push / Alert trigger
+  const handleEnablePushNotifications = async () => {
+    setIsRegisteringPush(true);
+    const result = await pushNotificationService.requestPermissionAndRegister(
+      user?.uid || activeTenant.ownerUid,
+      activeTenant.id
+    );
+    setIsRegisteringPush(false);
+    setPushStatus(pushNotificationService.getPermissionStatus());
+
+    if (result.success) {
+      showToast('Push notifications enabled! This device will now alert you on new bookings.');
+    } else {
+      showToast(result.error || 'Could not enable push notifications.');
+    }
+  };
+
   const handleTriggerTestPush = () => {
     if ('Notification' in window && Notification.permission === 'granted') {
       new Notification(`✦ ${activeTenant.name} Alert`, {
-        body: 'New booking confirmed with 500 LKR advance received via PayHere!',
+        body: 'Test notification: System successfully linked to your device!',
         icon: '/favicon.ico',
       });
-    } else if ('Notification' in window) {
-      Notification.requestPermission().then((permission) => {
-        if (permission === 'granted') {
-          new Notification(`✦ ${activeTenant.name} Alert`, {
-            body: 'FCM push notifications enabled successfully!',
-            icon: '/favicon.ico',
-          });
-        }
-      });
+      showToast('Test notification sent to your device!');
+    } else {
+      handleEnablePushNotifications();
     }
-    showToast('FCM push notification alert dispatched to salon owner device.');
   };
 
   return (
-    <div className="min-h-[calc(100vh-80px)] py-8 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-8 animate-fade-in">
-      
+    <div className="min-h-[calc(100vh-80px)] py-4 sm:py-8 px-3 sm:px-6 lg:px-8 max-w-7xl mx-auto space-y-6 sm:space-y-8 animate-fade-in">
+
       {/* Toast Notification */}
       {notificationToast && (
-        <div className="fixed top-24 right-6 z-50 p-4 rounded-2xl bg-gold-500 text-salon-950 font-bold text-xs shadow-2xl shadow-gold-500/20 flex items-center gap-2 animate-slide-up border border-gold-400">
-          <Sparkles className="w-4 h-4" />
-          <span>{notificationToast}</span>
+        <div className="fixed top-20 sm:top-24 right-4 sm:right-6 left-4 sm:left-auto z-50 p-3 sm:p-4 rounded-2xl bg-gold-500 text-salon-950 font-bold text-xs shadow-2xl shadow-gold-500/20 flex items-center gap-2 animate-slide-up border border-gold-400 max-w-md sm:max-w-sm">
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span className="truncate">{notificationToast}</span>
         </div>
       )}
 
       {/* Top Multi-Tenant Salon Selector & Switcher */}
-      <div className="glass-panel rounded-2xl p-4 border border-gold-500/30 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-salon-950 via-salon-900 to-salon-950">
+      <div className="glass-panel rounded-2xl p-3.5 sm:p-4 border border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-salon-950 via-salon-900 to-salon-950">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300">
-            <Building className="w-5 h-5" />
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300 shrink-0">
+            <Building className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-salon-400 font-semibold uppercase tracking-wider">Active Salon Tenant:</span>
-              <span className="text-[11px] font-mono bg-salon-800 px-2 py-0.5 rounded text-gold-300 border border-salon-700">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <span className="text-[10px] sm:text-xs text-salon-400 font-semibold uppercase tracking-wider">Active Salon:</span>
+              <span className="text-[10px] sm:text-[11px] font-mono bg-salon-800 px-1.5 py-0.5 rounded text-gold-300 border border-salon-700 truncate max-w-[150px] sm:max-w-none">
                 tenants/{activeTenant.id}
               </span>
             </div>
-            <h2 className="text-lg font-bold text-slate-100 font-serif">{activeTenant.name}</h2>
+            <h2 className="text-base sm:text-lg font-bold text-slate-100 font-serif truncate">{activeTenant.name}</h2>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <label className="text-xs text-salon-400 font-semibold">Switch Tenant:</label>
-          <select
-            value={activeTenant.id}
-            onChange={(e) => handleSwitchTenant(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-salon-900 border border-gold-500/40 text-xs text-gold-300 font-semibold focus:outline-none focus:border-gold-400"
-          >
-            {tenants.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.slug})
-              </option>
-            ))}
-          </select>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-salon-800">
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-none">
+            <label className="text-[11px] sm:text-xs text-salon-400 font-semibold shrink-0">Switch:</label>
+            <select
+              value={activeTenant.id}
+              onChange={(e) => handleSwitchTenant(e.target.value)}
+              className="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-salon-900 border border-gold-500/40 text-xs text-gold-300 font-semibold focus:outline-none focus:border-gold-400 min-w-0"
+            >
+              {tenants.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.slug})
+                </option>
+              ))}
+            </select>
+          </div>
 
           <a
             href={`/book/${activeTenant.slug}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-gold-500/15 text-gold-300 border border-gold-500/40 hover:bg-gold-500/25 text-xs font-semibold"
+            className="flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-gold-500/15 text-gold-300 border border-gold-500/40 hover:bg-gold-500/25 text-xs font-semibold shrink-0"
           >
-            <span>Live Booking Page</span>
+            <span>Live Page</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </a>
         </div>
       </div>
 
       {/* Top Banner & Mode Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-salon-800 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-salon-800 pb-5 sm:pb-6">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-serif text-3xl font-bold text-slate-100">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-slate-100">
               Salon Owner Dashboard
             </h1>
-            <span className="flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              Live Sync
-            </span>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-salon-800 text-salon-300 border border-salon-700 font-mono">
-              {isFirebaseConfigured ? 'Firebase Cloud' : 'Local Sandbox Mode'}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Live Sync
+              </span>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-salon-800 text-salon-300 border border-salon-700 font-mono">
+                {isFirebaseConfigured ? 'Cloud' : 'Sandbox'}
+              </span>
+            </div>
           </div>
           <p className="text-xs text-salon-400 mt-1">
-            Real-time schedule synchronization, PayHere upfront 500 LKR deposit ledger, and automated WhatsApp concierge.
+            Real-time schedule synchronization, PayHere upfront deposit ledger, and automated WhatsApp concierge.
           </p>
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5">
           <button
-            onClick={handleTriggerTestPush}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-salon-900 hover:bg-salon-800 text-gold-300 border border-gold-500/30 text-xs font-semibold transition-colors"
+            onClick={pushStatus === 'granted' ? handleTriggerTestPush : handleEnablePushNotifications}
+            disabled={isRegisteringPush}
+            className={`flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${pushStatus === 'granted'
+                ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                : 'bg-salon-900 hover:bg-salon-800 text-gold-300 border-gold-500/30 animate-pulse'
+              }`}
+            title="Link this phone or laptop to receive instant push notifications when clients book"
           >
-            <Bell className="w-3.5 h-3.5 text-gold-400" />
-            <span>Test Push Alert</span>
+            <Bell className={`w-3.5 h-3.5 ${pushStatus === 'granted' ? 'text-emerald-400' : 'text-gold-400'}`} />
+            <span>{isRegisteringPush ? 'Enabling...' : (pushStatus === 'granted' ? 'Alerts Active (Test)' : 'Enable Device Alerts')}</span>
           </button>
 
           <button
             onClick={() => setShowWalkInModal(true)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-md transition-transform active:scale-95"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 text-xs font-bold shadow-md transition-transform active:scale-95 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>New Walk-in Booking</span>
+            <span>Walk-in Booking</span>
           </button>
         </div>
       </div>
@@ -375,14 +401,14 @@ export const AdminDashboardPage: React.FC = () => {
       </div>
 
       {/* Main Tab Navigation */}
-      <div className="flex items-center gap-2 border-b border-salon-800 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex items-center gap-1.5 sm:gap-2 border-b border-salon-800 overflow-x-auto pb-2 scrollbar-none -mx-3 px-3 sm:mx-0 sm:px-0">
         {[
           { key: 'agenda', label: 'Schedule Agenda', icon: Calendar },
-          { key: 'payouts', label: 'Platform Earnings & Ledger', icon: Receipt },
+          { key: 'payouts', label: 'Earnings & Ledger', icon: Receipt },
           { key: 'services', label: 'Services Catalog', icon: Scissors },
           { key: 'staff', label: 'Stylists & Hours', icon: Users },
-          { key: 'locks', label: 'Slot Locks & Concurrency', icon: Lock },
-          { key: 'settings', label: 'Deposit & WhatsApp Config', icon: Sliders },
+          { key: 'locks', label: 'Slot Locks', icon: Lock },
+          { key: 'settings', label: 'Deposit & Bank Config', icon: Sliders },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -390,13 +416,12 @@ export const AdminDashboardPage: React.FC = () => {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key as any)}
-              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                isActive
-                  ? 'bg-gold-500 text-salon-950 shadow-glow-gold'
-                  : 'text-salon-400 hover:text-slate-200 hover:bg-salon-900'
-              }`}
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap shrink-0 ${isActive
+                ? 'bg-gold-500 text-salon-950 shadow-glow-gold'
+                : 'text-salon-400 hover:text-slate-200 hover:bg-salon-900'
+                }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span>{tab.label}</span>
             </button>
           );
@@ -405,19 +430,18 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 1: AGENDA VIEW */}
       {activeTab === 'agenda' && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Agenda Filter Controls */}
-          <div className="glass-panel rounded-2xl p-4 border border-salon-800 flex flex-wrap items-center justify-between gap-4">
-            
+          <div className="glass-panel rounded-2xl p-3 sm:p-4 border border-salon-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+
             {/* Date Pickers */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <button
                 onClick={() => setSelectedDate(new Date())}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                  isSameDay(selectedDate, new Date())
-                    ? 'bg-gold-500/20 text-gold-300 border-gold-500/50'
-                    : 'bg-salon-900 text-salon-400 border-salon-800 hover:text-white'
-                }`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors shrink-0 ${isSameDay(selectedDate, new Date())
+                  ? 'bg-gold-500/20 text-gold-300 border-gold-500/50'
+                  : 'bg-salon-900 text-salon-400 border-salon-800 hover:text-white'
+                  }`}
               >
                 Today
               </button>
@@ -430,16 +454,16 @@ export const AdminDashboardPage: React.FC = () => {
                     setSelectedDate(new Date(e.target.value + 'T00:00:00'));
                   }
                 }}
-                className="px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-100 focus:outline-none focus:border-gold-400"
+                className="flex-1 sm:flex-none px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-100 focus:outline-none focus:border-gold-400 min-w-0"
               />
             </div>
 
             {/* Filter Dropdowns */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
                 value={filterStaffId}
                 onChange={(e) => setFilterStaffId(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-200 focus:outline-none focus:border-gold-400"
+                className="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-200 focus:outline-none focus:border-gold-400 min-w-0 truncate"
               >
                 <option value="all">All Specialists</option>
                 {staff.map((st) => (
@@ -452,7 +476,7 @@ export const AdminDashboardPage: React.FC = () => {
               <select
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
-                className="px-3 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-200 focus:outline-none focus:border-gold-400"
+                className="flex-1 sm:flex-none px-2.5 py-1.5 rounded-xl bg-salon-900 border border-salon-700 text-xs text-slate-200 focus:outline-none focus:border-gold-400 min-w-0 truncate"
               >
                 <option value="all">All Statuses</option>
                 <option value="confirmed">Confirmed</option>
@@ -479,8 +503,8 @@ export const AdminDashboardPage: React.FC = () => {
                 const isPaid = appt.paymentStatus === 'paid' || appt.advancePaymentStatus === 'paid';
                 const totalServicePrice = appt.totalServicePrice || appt.servicePrice || 0;
                 const depositCollected = (isPaid ? (appt.depositAmount ?? appt.advanceAmount ?? 0) : 0);
-                const balanceDueAtCounter = appt.remainingBalance !== undefined 
-                  ? appt.remainingBalance 
+                const balanceDueAtCounter = appt.remainingBalance !== undefined
+                  ? appt.remainingBalance
                   : Math.max(0, totalServicePrice - (isPaid ? (appt.depositAmount || appt.advanceAmount || 0) : 0));
 
                 const whatsAppLink = bookingService.buildWhatsAppChatLink(appt.customerPhone, {
@@ -499,43 +523,42 @@ export const AdminDashboardPage: React.FC = () => {
                 return (
                   <div
                     key={appt.id}
-                    className="glass-panel rounded-2xl p-5 border border-salon-800 hover:border-gold-500/40 transition-all space-y-3"
+                    className="glass-panel rounded-2xl p-4 sm:p-5 border border-salon-800 hover:border-gold-500/40 transition-all space-y-3"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+
                       {/* Left: Time & Client */}
-                      <div className="flex items-start gap-4">
-                        <div className="px-3.5 py-2 rounded-xl bg-salon-900 border border-gold-500/20 text-center shrink-0">
-                          <span className="text-sm font-bold text-gold-300 font-serif block">
+                      <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                        <div className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-salon-900 border border-gold-500/20 text-center shrink-0">
+                          <span className="text-xs sm:text-sm font-bold text-gold-300 font-serif block">
                             {format(startTime, 'hh:mm a')}
                           </span>
-                          <span className="text-[10px] text-salon-400">
+                          <span className="text-[9px] sm:text-[10px] text-salon-400">
                             {appt.durationMinutes} min
                           </span>
                         </div>
 
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-serif text-base font-bold text-slate-100">
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                            <h3 className="font-serif text-sm sm:text-base font-bold text-slate-100 truncate">
                               {appt.customerName}
                             </h3>
                             <span
-                              className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-                                appt.status === 'confirmed'
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                                  : appt.status === 'completed'
+                              className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${appt.status === 'confirmed'
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                : appt.status === 'completed'
                                   ? 'bg-blue-500/15 text-blue-400 border-blue-500/30'
                                   : appt.status === 'rescheduled'
-                                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                                  : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
-                              }`}
+                                    ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                    : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                }`}
                             >
                               {appt.status}
                             </span>
-                            <span className="text-[10px] text-salon-500 uppercase font-mono">
+                            <span className="text-[9px] sm:text-[10px] text-salon-500 uppercase font-mono">
                               via {appt.bookingChannel}
                             </span>
-                            <span className="px-2 py-0.5 rounded bg-salon-900 border border-gold-500/30 text-gold-300 font-mono text-[10px] font-bold">
+                            <span className="px-1.5 sm:px-2 py-0.5 rounded bg-salon-900 border border-gold-500/30 text-gold-300 font-mono text-[9px] sm:text-[10px] font-bold">
                               #{appt.referenceNumber || appt.id}
                             </span>
                           </div>
@@ -545,18 +568,17 @@ export const AdminDashboardPage: React.FC = () => {
                           </p>
 
                           {/* 1. Total Service Price | 2. Advance Deposit Collected | 3. Balance to Collect at Counter */}
-                          <div className="flex flex-wrap items-center gap-2.5 pt-1 text-xs">
-                            <span className="px-2.5 py-1 rounded-lg bg-salon-900 border border-salon-750 text-salon-300 font-medium">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 pt-1 text-xs">
+                            <span className="px-2 sm:px-2.5 py-1 rounded-lg bg-salon-900 border border-salon-750 text-salon-300 font-medium text-[11px] sm:text-xs">
                               Total Price: <strong className="text-slate-100">LKR {totalServicePrice.toLocaleString()}</strong>
                             </span>
 
                             <button
                               onClick={() => handleToggleAdvance(appt.id, appt.paymentStatus || appt.advancePaymentStatus || 'paid')}
-                              className={`px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors ${
-                                isPaid
-                                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
-                                  : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
-                              }`}
+                              className={`px-2 sm:px-2.5 py-1 rounded-lg border font-semibold flex items-center gap-1.5 transition-colors text-[11px] sm:text-xs ${isPaid
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                                : 'bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25'
+                                }`}
                               title="Click to toggle deposit payment status"
                             >
                               <CreditCard className="w-3.5 h-3.5" />
@@ -569,12 +591,12 @@ export const AdminDashboardPage: React.FC = () => {
                               </span>
                             </button>
 
-                            <span className="px-2.5 py-1 rounded-lg bg-gold-500/10 border border-gold-500/30 text-gold-300 font-medium">
+                            <span className="px-2 sm:px-2.5 py-1 rounded-lg bg-gold-500/10 border border-gold-500/30 text-gold-300 font-medium text-[11px] sm:text-xs">
                               Balance at Counter: <strong className="text-white">LKR {balanceDueAtCounter.toLocaleString()}</strong>
                             </span>
 
                             {(appt.payherePaymentId || appt.advanceTransactionId) && (
-                              <span className="text-[10px] font-mono text-salon-500">
+                              <span className="text-[10px] font-mono text-salon-500 truncate max-w-[200px]">
                                 Ref: {appt.payherePaymentId || appt.advanceTransactionId}
                               </span>
                             )}
@@ -589,23 +611,25 @@ export const AdminDashboardPage: React.FC = () => {
                       </div>
 
                       {/* Right: Actions */}
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 self-end sm:self-start shrink-0 pt-1 sm:pt-0">
                         <a
                           href={whatsAppLink}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition-colors"
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition-colors text-xs font-semibold"
                           title="Chat with Customer on WhatsApp"
                         >
                           <MessageCircle className="w-4 h-4" />
+                          <span className="inline sm:hidden">WhatsApp</span>
                         </a>
 
                         <a
                           href={`tel:${appt.customerPhone}`}
-                          className="p-2 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 border border-salon-700 transition-colors"
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 border border-salon-700 transition-colors text-xs font-semibold"
                           title="Call Customer"
                         >
                           <Phone className="w-4 h-4" />
+                          <span className="inline sm:hidden">Call</span>
                         </a>
                       </div>
 
@@ -613,15 +637,15 @@ export const AdminDashboardPage: React.FC = () => {
 
                     {/* Quick Modifier Action Toolbar */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-salon-800/80 text-xs">
-                      <span className="text-[10px] font-mono text-salon-500">
+                      <span className="text-[10px] font-mono text-salon-500 truncate max-w-[160px] sm:max-w-none">
                         Hold Ref: {appt.payhereOrderId || appt.lockDocumentId || appt.id}
                       </span>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         {appt.status !== 'completed' && appt.status !== 'cancelled' && (
                           <button
                             onClick={() => handleUpdateStatus(appt.id, 'completed')}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30 font-semibold"
+                            className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30 font-semibold text-[11px] sm:text-xs"
                           >
                             Mark Completed
                           </button>
@@ -630,17 +654,17 @@ export const AdminDashboardPage: React.FC = () => {
                         {appt.status !== 'cancelled' && (
                           <button
                             onClick={() => handleForceReleaseLock(appt.id)}
-                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-500/30 font-semibold"
+                            className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 hover:bg-rose-500/25 border border-rose-500/30 font-semibold text-[11px] sm:text-xs"
                           >
-                            Cancel & Release Slot
+                            Cancel & Release
                           </button>
                         )}
 
                         <button
                           onClick={() => bookingService.downloadCalendarIcs(appt)}
-                          className="px-2.5 py-1 rounded-lg bg-salon-800 text-salon-300 hover:text-white border border-salon-700"
+                          className="px-2.5 py-1 rounded-lg bg-salon-800 text-salon-300 hover:text-white border border-salon-700 text-[11px] sm:text-xs"
                         >
-                          Export .ics
+                          .ics
                         </button>
                       </div>
                     </div>
@@ -657,14 +681,14 @@ export const AdminDashboardPage: React.FC = () => {
       {activeTab === 'payouts' && (
         <div className="space-y-6">
           {/* Main Earnings & Balance Ledger Card */}
-          <div className="glass-panel rounded-2xl p-6 border border-gold-500/30 space-y-4 bg-gradient-to-br from-salon-900 via-salon-950 to-salon-900">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-salon-800 pb-4">
+          <div className="glass-panel rounded-2xl p-4 sm:p-6 border border-gold-500/30 space-y-4 bg-gradient-to-br from-salon-900 via-salon-950 to-salon-900">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-salon-800 pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300">
-                  <Wallet className="w-6 h-6" />
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-300 shrink-0">
+                  <Wallet className="w-5 h-5 sm:w-6 sm:h-6" />
                 </div>
                 <div>
-                  <h2 className="font-serif text-xl font-bold text-slate-100">
+                  <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100">
                     Platform Earnings & Payout Ledger
                   </h2>
                   <p className="text-xs text-salon-400">
@@ -673,26 +697,26 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="text-right">
-                <span className="text-xs text-salon-400 uppercase tracking-wider block font-semibold">
-                  Accumulated Payout Balance Owed:
+              <div className="text-left sm:text-right pt-2 sm:pt-0 border-t sm:border-t-0 border-salon-800">
+                <span className="text-[11px] sm:text-xs text-salon-400 uppercase tracking-wider block font-semibold">
+                  Accumulated Balance Owed:
                 </span>
-                <span className="font-serif text-3xl font-bold gold-gradient-text">
+                <span className="font-serif text-2xl sm:text-3xl font-bold gold-gradient-text">
                   LKR {(activeTenant.balanceOwed || 0).toLocaleString()}
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-              <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 pt-2">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
                 <span className="text-xs text-salon-400 font-semibold">Total Deposits Processed</span>
-                <div className="font-serif text-2xl font-bold text-emerald-400">
+                <div className="font-serif text-xl sm:text-2xl font-bold text-emerald-400">
                   LKR {totalPlatformDeposits.toLocaleString()}
                 </div>
                 <p className="text-[11px] text-salon-500">Collected online via PayHere Sri Lanka</p>
               </div>
 
-              <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
                 <span className="text-xs text-salon-400 font-semibold">Payout Schedule</span>
                 <div className="font-serif text-base font-bold text-slate-200">
                   Bi-Weekly (1st & 15th)
@@ -700,12 +724,12 @@ export const AdminDashboardPage: React.FC = () => {
                 <p className="text-[11px] text-salon-500">Direct Bank Transfer (SLIPS/CEFT)</p>
               </div>
 
-              <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1">
+              <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-1 sm:col-span-2 md:col-span-1">
                 <span className="text-xs text-salon-400 font-semibold">Settlement Bank Account</span>
-                <div className="font-serif text-sm font-bold text-gold-300">
+                <div className="font-serif text-sm font-bold text-gold-300 break-words">
                   Commercial Bank • Acct #8849201140
                 </div>
-                <p className="text-[11px] text-salon-500">Beneficiary: {activeTenant.name}</p>
+                <p className="text-[11px] text-salon-500 truncate">Beneficiary: {activeTenant.name}</p>
               </div>
             </div>
           </div>
@@ -761,9 +785,9 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 3: SERVICES CATALOG */}
       {activeTab === 'services' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-xl font-bold text-slate-100">
+        <div className="space-y-4 sm:space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100">
               Active Salon Services & Offerings ({services.length})
             </h2>
             <button
@@ -780,7 +804,7 @@ export const AdminDashboardPage: React.FC = () => {
                 });
                 setShowServiceModal(true);
               }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shrink-0 self-start sm:self-auto"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add New Service</span>
@@ -811,11 +835,10 @@ export const AdminDashboardPage: React.FC = () => {
 
                 <div className="flex items-center justify-between pt-3 border-t border-salon-800 text-xs">
                   <span
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                      srv.isActive
-                        ? 'bg-emerald-500/15 text-emerald-400'
-                        : 'bg-rose-500/15 text-rose-400'
-                    }`}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${srv.isActive
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-400'
+                      }`}
                   >
                     {srv.isActive ? 'Active' : 'Disabled'}
                   </span>
@@ -849,9 +872,9 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* TAB 4: STAFF & HOURS */}
       {activeTab === 'staff' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-xl font-bold text-slate-100">
+        <div className="space-y-4 sm:space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100">
               Specialists & Working Shifts ({staff.length})
             </h2>
             <button
@@ -881,7 +904,7 @@ export const AdminDashboardPage: React.FC = () => {
                 });
                 setShowStaffModal(true);
               }}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs"
+              className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shrink-0 self-start sm:self-auto"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Specialist</span>
@@ -914,11 +937,10 @@ export const AdminDashboardPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <h3 className="font-serif text-base font-bold text-slate-100 truncate">{st.name}</h3>
                           {st.gender && (
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${
-                              st.gender === 'female' 
-                                ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' 
-                                : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
-                            }`}>
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold border ${st.gender === 'female'
+                              ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                              : 'bg-blue-500/15 text-blue-300 border-blue-500/30'
+                              }`}>
                               {st.gender === 'female' ? 'Female' : 'Male'}
                             </span>
                           )}
@@ -957,24 +979,24 @@ export const AdminDashboardPage: React.FC = () => {
                     <div className="grid grid-cols-2 gap-2 text-salon-300">
                       <span>Mon - Fri:</span>
                       <span className="font-semibold text-slate-100 text-right">
-                        {st.workingHours.monday.isOpen 
+                        {st.workingHours.monday.isOpen
                           ? `${st.workingHours.monday.startHour}:00 - ${st.workingHours.monday.endHour}:00`
                           : 'Closed'}
                       </span>
                       <span>Saturday:</span>
                       <span className="font-semibold text-slate-100 text-right">
-                        {st.workingHours.saturday.isOpen 
+                        {st.workingHours.saturday.isOpen
                           ? `${st.workingHours.saturday.startHour}:00 - ${st.workingHours.saturday.endHour}:00`
                           : 'Closed'}
                       </span>
                       <span>Sunday:</span>
                       <span className="font-semibold text-slate-100 text-right">
-                        {st.workingHours.sunday.isOpen 
+                        {st.workingHours.sunday.isOpen
                           ? `${st.workingHours.sunday.startHour}:00 - ${st.workingHours.sunday.endHour}:00`
                           : 'Closed'}
                       </span>
                     </div>
-                    
+
                     {st.breakIntervals.length > 0 && (
                       <div className="border-t border-salon-800 pt-2 space-y-1">
                         <div className="flex items-center gap-2 text-amber-400 font-semibold text-xs">
@@ -1082,15 +1104,15 @@ export const AdminDashboardPage: React.FC = () => {
       {activeTab === 'settings' && (
         <div className="space-y-6">
           {/* Deposit Policy & Bank Details Card */}
-          <div className="glass-panel rounded-2xl p-6 border border-gold-500/30 space-y-5">
-            <div className="flex items-center justify-between pb-2 border-b border-salon-800">
+          <div className="glass-panel rounded-2xl p-4 sm:p-6 border border-gold-500/30 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-salon-800 gap-2">
               <div className="flex items-center gap-2">
-                <Landmark className="w-5 h-5 text-gold-400" />
-                <h2 className="font-serif text-xl font-bold text-slate-100">
+                <Landmark className="w-5 h-5 text-gold-400 shrink-0" />
+                <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100">
                   Deposit Policy & Bank Transfer Settings
                 </h2>
               </div>
-              <span className="text-[11px] font-semibold text-gold-400 font-mono">
+              <span className="text-[11px] font-semibold text-gold-400 font-mono truncate">
                 {activeTenant.name}
               </span>
             </div>
@@ -1100,12 +1122,12 @@ export const AdminDashboardPage: React.FC = () => {
             </p>
 
             <form onSubmit={handleSaveDepositSettings} className="space-y-4 pt-1">
-              
+
               {/* Deposit Toggle */}
-              <div className="flex items-center justify-between p-4 rounded-xl bg-salon-900 border border-salon-800">
+              <div className="flex items-start sm:items-center justify-between p-3.5 sm:p-4 rounded-xl bg-salon-900 border border-salon-800 gap-3">
                 <div>
-                  <span className="text-sm font-bold text-slate-100 block">Require Upfront Advance Deposit</span>
-                  <span className="text-xs text-salon-400">
+                  <span className="text-xs sm:text-sm font-bold text-slate-100 block">Require Upfront Advance Deposit</span>
+                  <span className="text-[11px] sm:text-xs text-salon-400">
                     When enabled, clients must deposit an advance fee (via Bank Transfer or Card) to guarantee their booking.
                   </span>
                 </div>
@@ -1113,33 +1135,33 @@ export const AdminDashboardPage: React.FC = () => {
                   type="checkbox"
                   checked={depositRequired}
                   onChange={(e) => setDepositRequired(e.target.checked)}
-                  className="w-5 h-5 accent-gold-500 rounded cursor-pointer"
+                  className="w-5 h-5 accent-gold-500 rounded cursor-pointer mt-0.5 sm:mt-0 shrink-0"
                 />
               </div>
 
               {depositRequired && (
                 <>
-                  <div className="p-4 rounded-xl bg-salon-900 border border-salon-800 space-y-2">
+                  <div className="p-3.5 sm:p-4 rounded-xl bg-salon-900 border border-salon-800 space-y-2">
                     <label className="text-xs font-semibold text-salon-300 block">
                       Advance Deposit Amount (LKR)
                     </label>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <input
                         type="number"
                         min="100"
                         step="50"
                         value={depositAmount}
                         onChange={(e) => setDepositAmount(Number(e.target.value))}
-                        className="w-48 px-3.5 py-2 rounded-xl bg-salon-950 border border-salon-700 text-gold-300 font-bold text-sm focus:outline-none focus:border-gold-400"
+                        className="w-36 sm:w-48 px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-gold-300 font-bold text-sm focus:outline-none focus:border-gold-400"
                       />
                       <span className="text-xs text-salon-400">LKR (Sri Lankan Rupees)</span>
                     </div>
                   </div>
 
                   {/* Salon Bank Account Details */}
-                  <div className="p-5 rounded-2xl bg-salon-900/90 border border-gold-500/25 space-y-4">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-salon-900/90 border border-gold-500/25 space-y-4">
                     <div className="flex items-center gap-2 text-gold-300 font-bold text-xs uppercase tracking-wider">
-                      <Landmark className="w-4 h-4" />
+                      <Landmark className="w-4 h-4 shrink-0" />
                       <span>Salon Bank Account Details (Displayed to Clients)</span>
                     </div>
 
@@ -1210,7 +1232,7 @@ export const AdminDashboardPage: React.FC = () => {
 
               <button
                 type="submit"
-                className="px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md"
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-md"
               >
                 Save Payment & Bank Settings
               </button>
@@ -1218,36 +1240,36 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           {/* Meta WhatsApp Cloud API Settings */}
-          <div className="glass-panel rounded-2xl p-6 border border-salon-800 space-y-4">
-            <h2 className="font-serif text-xl font-bold text-slate-100 flex items-center gap-2">
-              <MessageCircle className="w-5 h-5 text-emerald-400" />
-              <span>Meta WhatsApp Cloud API & Webhook Configuration</span>
+          <div className="glass-panel rounded-2xl p-4 sm:p-6 border border-salon-800 space-y-4">
+            <h2 className="font-serif text-lg sm:text-xl font-bold text-slate-100 flex items-center gap-2">
+              <MessageCircle className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>Meta WhatsApp Cloud API & Webhook</span>
             </h2>
             <p className="text-xs text-salon-300 leading-relaxed">
               Meta incoming messages trigger the <code className="text-gold-300">whatsappWebhook</code> Cloud Function. Customer messages are validated and reserved against the same atomic slot locks database.
             </p>
 
             <div className="space-y-3 text-xs pt-2">
-              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
-                <div>
+              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
                   <span className="text-salon-400 block font-semibold">PayHere Webhook Endpoint URL (notify_url):</span>
-                  <code className="text-emerald-400 font-mono text-xs">
+                  <code className="text-emerald-400 font-mono text-[11px] sm:text-xs break-all">
                     https://us-central1-salon-booking-system.cloudfunctions.net/payhereNotifyWebhook
                   </code>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
-                  MD5 Signature Verified
+                <span className="self-start sm:self-auto px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold shrink-0">
+                  MD5 Signature
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex items-center justify-between">
-                <div>
+              <div className="p-3.5 rounded-xl bg-salon-900 border border-salon-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
                   <span className="text-salon-400 block font-semibold">WhatsApp Cloud API Webhook:</span>
-                  <code className="text-gold-300 font-mono text-xs">
+                  <code className="text-gold-300 font-mono text-[11px] sm:text-xs break-all">
                     https://us-central1-salon-booking-system.cloudfunctions.net/whatsappWebhook
                   </code>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-salon-800 text-salon-300 text-[10px]">
+                <span className="self-start sm:self-auto px-2 py-0.5 rounded-full bg-salon-800 text-salon-300 text-[10px] shrink-0">
                   Configured
                 </span>
               </div>
@@ -1287,6 +1309,24 @@ export const AdminDashboardPage: React.FC = () => {
         />
       )}
 
+      {/* EDIT STAFF MODAL */}
+      {showStaffModal && editingStaff && (
+        <StaffEditModal
+          staff={editingStaff}
+          activeTenant={activeTenant}
+          onClose={() => {
+            setShowStaffModal(false);
+            setEditingStaff(null);
+          }}
+          onSave={(updated) => {
+            bookingService.saveStaff(updated);
+            setShowStaffModal(false);
+            setEditingStaff(null);
+            showToast(`Saved specialist ${updated.name}`);
+          }}
+        />
+      )}
+
     </div>
   );
 };
@@ -1299,11 +1339,13 @@ const WalkInBookingModal: React.FC<{
   onClose: () => void;
   onSuccess: () => void;
 }> = ({ tenant, services, staff, onClose, onSuccess }) => {
+  const [quickMode, setQuickMode] = useState(true);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [serviceId, setServiceId] = useState(services[0]?.id || '');
   const [staffId, setStaffId] = useState(staff[0]?.id || '');
   const [timeIso, setTimeIso] = useState(new Date().toISOString());
+  const [markAsCompletedNow, setMarkAsCompletedNow] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1316,12 +1358,20 @@ const WalkInBookingModal: React.FC<{
     setIsSubmitting(true);
     setError(null);
 
+    const effectiveName = quickMode
+      ? (customerName.trim() || `Walk-in Guest (${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`)
+      : (customerName.trim() || 'Walk-in Guest');
+
+    const effectivePhone = quickMode
+      ? (customerPhone.trim() || tenant.phone || '000-000-0000')
+      : customerPhone.trim();
+
     const res = await bookingService.bookAppointment({
       serviceId,
       staffId,
       startTimeIso: timeIso,
-      customerName,
-      customerPhone,
+      customerName: effectiveName,
+      customerPhone: effectivePhone,
       channel: 'walk-in',
       tenantId: tenant.id,
       depositAmount: tenant.depositRequired ? depositAmount : 0,
@@ -1331,8 +1381,12 @@ const WalkInBookingModal: React.FC<{
       advancePaymentStatus: 'paid',
       advancePaymentMethod: 'cash',
       remainingBalance: Math.max(0, totalServicePrice - (tenant.depositRequired ? depositAmount : 0)),
-      notes: `Reception walk-in appointment (${tenant.depositRequired ? `LKR ${depositAmount} advance recorded` : 'Direct counter booking'})`,
+      notes: `Reception quick walk-in${markAsCompletedNow ? ' (Completed immediately on counter)' : ' (Serving now)'}`,
     });
+
+    if (res.success && markAsCompletedNow && res.appointmentId) {
+      bookingService.updateAppointmentStatus(res.appointmentId, 'completed');
+    }
 
     setIsSubmitting(false);
     if (res.success) {
@@ -1343,11 +1397,26 @@ const WalkInBookingModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
-        <h3 className="font-serif text-xl font-bold gold-gradient-text">
-          Create Walk-in / Reception Booking ({tenant.name})
-        </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+      <div className="w-full max-w-lg rounded-2xl p-4 sm:p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center text-gold-300 shrink-0">
+              <Zap className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-serif text-lg sm:text-xl font-bold gold-gradient-text truncate">
+                Quick Walk-in Booking
+              </h3>
+              <p className="text-[11px] text-salon-400 truncate">
+                Record immediate client service in 1 click
+              </p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1 rounded-lg text-salon-400 hover:text-white shrink-0">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
         {error && (
           <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
@@ -1355,38 +1424,87 @@ const WalkInBookingModal: React.FC<{
           </div>
         )}
 
+        {/* Mode Selector Toggle: Quick Walk-in vs Detailed Client Record */}
+        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-salon-950 border border-salon-800 text-xs">
+          <button
+            type="button"
+            onClick={() => setQuickMode(true)}
+            className={`py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all ${quickMode
+              ? 'bg-gold-500 text-salon-950 shadow-glow-gold'
+              : 'text-salon-400 hover:text-white'
+              }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Express (No Info Required)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuickMode(false)}
+            className={`py-2 px-3 rounded-lg font-bold flex items-center justify-center gap-1.5 transition-all ${!quickMode
+              ? 'bg-gold-500 text-salon-950 shadow-glow-gold'
+              : 'text-salon-400 hover:text-white'
+              }`}
+          >
+            <UserIcon className="w-3.5 h-3.5" />
+            <span>With Customer Details</span>
+          </button>
+        </div>
+
         <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
-          <div>
-            <label className="block text-salon-300 font-semibold mb-1">Customer Name</label>
-            <input
-              type="text"
-              required
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="e.g. Kasun Silva"
-              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
-            />
-          </div>
 
-          <div>
-            <label className="block text-salon-300 font-semibold mb-1">Phone Number</label>
-            <input
-              type="tel"
-              required
-              value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
-              placeholder="+94 77 123 4567"
-              className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
-            />
-          </div>
+          {/* Quick Mode notice or Full Inputs */}
+          {quickMode ? (
+            <div className="p-3 rounded-xl bg-gold-500/10 border border-gold-500/20 text-salon-300 text-[11px] space-y-1">
+              <span className="font-bold text-gold-300 block">⚡ Instant Walk-in Mode</span>
+              <p className="text-salon-400">
+                Customer name & phone are optional. Just select the service and stylist to record revenue and block the schedule right away.
+              </p>
+              <div className="pt-2">
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Optional: Customer Name (e.g. Walk-in Guest)"
+                  className="w-full px-3 py-1.5 rounded-lg bg-salon-950/80 border border-salon-750 text-slate-100 placeholder-salon-500 text-xs focus:outline-none focus:border-gold-400"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Customer Name</label>
+                <input
+                  type="text"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="e.g. Kasun Silva"
+                  className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-salon-300 font-semibold mb-1">Phone Number</label>
+                <input
+                  type="tel"
+                  required
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="+94 77 123 4567"
+                  className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Service & Specialist Selectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-salon-300 font-semibold mb-1">Service Offering</label>
               <select
                 value={serviceId}
                 onChange={(e) => setServiceId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 font-semibold focus:outline-none focus:border-gold-400"
               >
                 {services.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1397,11 +1515,11 @@ const WalkInBookingModal: React.FC<{
             </div>
 
             <div>
-              <label className="block text-salon-300 font-semibold mb-1">Specialist</label>
+              <label className="block text-salon-300 font-semibold mb-1">Specialist / Stylist</label>
               <select
                 value={staffId}
                 onChange={(e) => setStaffId(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+                className="w-full px-3 py-2.5 rounded-xl bg-salon-950 border border-salon-700 text-slate-100 font-semibold focus:outline-none focus:border-gold-400"
               >
                 {staff.map((st) => (
                   <option key={st.id} value={st.id}>
@@ -1412,11 +1530,29 @@ const WalkInBookingModal: React.FC<{
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-salon-950 border border-gold-500/20 text-[11px] flex justify-between items-center text-salon-300">
+          {/* Doing job now toggle */}
+          <div className="p-3 rounded-xl bg-salon-950 border border-salon-800 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <span className="font-bold text-slate-100 block">Mark as Completed Right Now</span>
+              <span className="text-[11px] text-salon-400 block">
+                Enable if service is already finished or client is paying directly at counter.
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={markAsCompletedNow}
+              onChange={(e) => setMarkAsCompletedNow(e.target.checked)}
+              className="w-5 h-5 accent-gold-500 rounded cursor-pointer shrink-0"
+            />
+          </div>
+
+          <div className="p-3 rounded-xl bg-salon-950 border border-gold-500/20 text-[11px] flex flex-wrap justify-between items-center gap-1.5 text-salon-300">
             <span>
-              Advance Deposit: <strong className="text-emerald-400">{tenant.depositRequired ? `LKR ${depositAmount}` : 'None (Pay at Counter)'}</strong>
+              Total Service Bill: <strong className="text-gold-300 font-serif text-sm">LKR {totalServicePrice.toLocaleString()}</strong>
             </span>
-            <span>Recorded as: <strong>Reception Walk-in</strong></span>
+            <span className="text-emerald-400 font-semibold">
+              ✓ Direct Counter Cash/Card
+            </span>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-salon-800">
@@ -1430,9 +1566,10 @@ const WalkInBookingModal: React.FC<{
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl gold-gradient-button text-salon-950 font-bold"
+              className="px-5 py-2.5 rounded-xl gold-gradient-button text-salon-950 font-bold flex items-center gap-1.5 shadow-md active:scale-95 transition-transform"
             >
-              {isSubmitting ? 'Locking Slot...' : 'Commit Reservation'}
+              <Zap className="w-4 h-4" />
+              <span>{isSubmitting ? 'Recording Entry...' : (markAsCompletedNow ? 'Record & Complete' : 'Start Walk-in Job')}</span>
             </button>
           </div>
         </form>
@@ -1450,11 +1587,16 @@ const ServiceEditModal: React.FC<{
   const [form, setForm] = useState<Service>({ ...service });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-lg rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4">
-        <h3 className="font-serif text-xl font-bold gold-gradient-text">
-          {service.name ? 'Edit Service Offering' : 'Add New Service'}
-        </h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+      <div className="w-full max-w-lg rounded-2xl p-4 sm:p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 my-auto max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between">
+          <h3 className="font-serif text-lg sm:text-xl font-bold gold-gradient-text truncate pr-2">
+            {service.name ? 'Edit Service Offering' : 'Add New Service'}
+          </h3>
+          <button onClick={onClose} className="p-1 rounded-lg text-salon-400 hover:text-white shrink-0">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
         <div className="space-y-3 text-xs">
           <div>
@@ -1467,7 +1609,7 @@ const ServiceEditModal: React.FC<{
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-salon-300 font-semibold mb-1">Category</label>
               <select
@@ -1572,26 +1714,26 @@ const StaffEditModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-3xl max-h-[90vh] rounded-2xl p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-salon-950/80 backdrop-blur-md animate-fade-in overflow-y-auto">
+      <div className="w-full max-w-3xl max-h-[92vh] rounded-2xl p-4 sm:p-6 bg-salon-900 border border-gold-500/30 text-slate-100 shadow-2xl space-y-4 overflow-y-auto my-auto">
         <div className="flex items-center justify-between">
-          <h3 className="font-serif text-xl font-bold gold-gradient-text">
+          <h3 className="font-serif text-lg sm:text-xl font-bold gold-gradient-text truncate pr-2">
             {staff.name ? 'Edit Specialist' : 'Add New Specialist'}
           </h3>
-          <button onClick={onClose} className="p-1.5 rounded-full text-salon-400 hover:text-white hover:bg-salon-800">
+          <button onClick={onClose} className="p-1.5 rounded-full text-salon-400 hover:text-white hover:bg-salon-800 shrink-0">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="space-y-4 text-xs">
           {/* Basic Info */}
-          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
             <h4 className="font-bold text-gold-400 flex items-center gap-2">
               <UserIcon className="w-4 h-4" />
               Basic Information
             </h4>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-salon-300 font-semibold mb-1">Full Name</label>
                 <input
@@ -1614,7 +1756,7 @@ const StaffEditModal: React.FC<{
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-salon-300 font-semibold mb-1">Gender</label>
                 <select
@@ -1649,7 +1791,7 @@ const StaffEditModal: React.FC<{
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-salon-300 font-semibold mb-1">Rating</label>
                 <input
@@ -1687,7 +1829,7 @@ const StaffEditModal: React.FC<{
           </div>
 
           {/* Specialties */}
-          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
             <h4 className="font-bold text-gold-400 flex items-center gap-2">
               <Sparkles className="w-4 h-4" />
               Specialties (comma-separated)
@@ -1702,7 +1844,7 @@ const StaffEditModal: React.FC<{
           </div>
 
           {/* Working Hours */}
-          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
             <h4 className="font-bold text-gold-400 flex items-center gap-2">
               <Clock className="w-4 h-4" />
               Working Hours (per day)
@@ -1712,34 +1854,34 @@ const StaffEditModal: React.FC<{
                 const daySchedule = form.workingHours[day];
                 const capitalizedDay = day.charAt(0).toUpperCase() + day.slice(1);
                 return (
-                  <div key={day} className="grid grid-cols-4 gap-2 items-center p-2 rounded-lg bg-salon-900/50 border border-salon-800/50">
-                    <label className="text-xs text-salon-300 font-medium w-full sm:w-auto">
+                  <div key={day} className="flex flex-col sm:grid sm:grid-cols-4 gap-2 items-start sm:items-center p-2 rounded-lg bg-salon-900/50 border border-salon-800/50">
+                    <label className="text-xs text-salon-300 font-medium flex items-center">
                       <input
                         type="checkbox"
                         checked={daySchedule.isOpen}
-                        onChange={(e) => setForm({ 
-                          ...form, 
-                          workingHours: { 
-                            ...form.workingHours, 
-                            [day]: { ...daySchedule, isOpen: e.target.checked } 
-                          } 
+                        onChange={(e) => setForm({
+                          ...form,
+                          workingHours: {
+                            ...form.workingHours,
+                            [day]: { ...daySchedule, isOpen: e.target.checked }
+                          }
                         })}
                         className="w-4 h-4 accent-gold-500 mr-2"
                       />
                       <span className="font-semibold">{capitalizedDay}</span>
                     </label>
                     {daySchedule.isOpen && (
-                      <>
+                      <div className="flex items-center gap-2 sm:contents pl-6 sm:pl-0">
                         <div className="flex items-center gap-1">
                           <span className="text-xs text-salon-400">From</span>
                           <select
                             value={daySchedule.startHour}
-                            onChange={(e) => setForm({ 
-                              ...form, 
-                              workingHours: { 
-                                ...form.workingHours, 
-                                [day]: { ...daySchedule, startHour: Number(e.target.value) } 
-                              } 
+                            onChange={(e) => setForm({
+                              ...form,
+                              workingHours: {
+                                ...form.workingHours,
+                                [day]: { ...daySchedule, startHour: Number(e.target.value) }
+                              }
                             })}
                             className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
                           >
@@ -1752,12 +1894,12 @@ const StaffEditModal: React.FC<{
                           <span className="text-xs text-salon-400">To</span>
                           <select
                             value={daySchedule.endHour}
-                            onChange={(e) => setForm({ 
-                              ...form, 
-                              workingHours: { 
-                                ...form.workingHours, 
-                                [day]: { ...daySchedule, endHour: Number(e.target.value) } 
-                              } 
+                            onChange={(e) => setForm({
+                              ...form,
+                              workingHours: {
+                                ...form.workingHours,
+                                [day]: { ...daySchedule, endHour: Number(e.target.value) }
+                              }
                             })}
                             className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs focus:outline-none focus:border-gold-400"
                           >
@@ -1766,10 +1908,10 @@ const StaffEditModal: React.FC<{
                             ))}
                           </select>
                         </div>
-                      </>
+                      </div>
                     )}
                     {!daySchedule.isOpen && (
-                      <span className="text-xs text-salon-500 col-span-3">Closed</span>
+                      <span className="text-xs text-salon-500 pl-6 sm:pl-0 sm:col-span-3">Closed</span>
                     )}
                   </div>
                 );
@@ -1778,7 +1920,7 @@ const StaffEditModal: React.FC<{
           </div>
 
           {/* Break Intervals */}
-          <div className="p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+          <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
             <div className="flex items-center justify-between">
               <h4 className="font-bold text-gold-400 flex items-center gap-2">
                 <Coffee className="w-4 h-4" />
@@ -1799,8 +1941,8 @@ const StaffEditModal: React.FC<{
             ) : (
               <div className="space-y-2">
                 {breakIntervals.map((br, idx) => (
-                  <div key={idx} className="flex items-center gap-2 p-2 rounded-lg bg-salon-900 border border-salon-800">
-                    <div className="flex items-center gap-2">
+                  <div key={idx} className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-salon-900 border border-salon-800">
+                    <div className="flex items-center gap-1.5">
                       <span className="text-xs text-salon-400">Start</span>
                       <input
                         type="time"
@@ -1809,7 +1951,7 @@ const StaffEditModal: React.FC<{
                         className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-gold-400 w-24"
                       />
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <span className="text-xs text-salon-400">End</span>
                       <input
                         type="time"
@@ -1818,7 +1960,7 @@ const StaffEditModal: React.FC<{
                         className="px-2 py-1.5 rounded bg-salon-800 border border-salon-700 text-slate-100 text-xs font-mono focus:outline-none focus:border-gold-400 w-24"
                       />
                     </div>
-                    <div className="flex items-center gap-2 flex-1">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-[140px]">
                       <span className="text-xs text-salon-400">Label</span>
                       <input
                         type="text"
@@ -1831,7 +1973,7 @@ const StaffEditModal: React.FC<{
                     <button
                       type="button"
                       onClick={() => removeBreakInterval(idx)}
-                      className="p-1.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                      className="p-1.5 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors ml-auto sm:ml-0"
                       title="Remove break"
                     >
                       <Trash2 className="w-3.5 h-3.5" />

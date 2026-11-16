@@ -58,7 +58,6 @@ export function generateReferenceNumber(tenantSlug?: string): string {
  * Supports optional upfront deposits (e.g., 500 LKR) or instant bookings.
  */
 export const initiateDepositBooking = onCall(
-  { secrets: ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"] },
   async (request) => {
     const data: InitiateBookingPayload = request.data;
     const {
@@ -96,7 +95,7 @@ export const initiateDepositBooking = onCall(
     // 2. Fetch Service Details
     const serviceDocRef = db.doc(`tenants/${tenantId}/services/${serviceId}`);
     let serviceSnap = await serviceDocRef.get();
-    
+
     // Fallback to root services collection if not yet migrated in old DB
     if (!serviceSnap.exists) {
       serviceSnap = await db.collection("services").doc(serviceId).get();
@@ -141,7 +140,7 @@ export const initiateDepositBooking = onCall(
       if (lockDoc.exists) {
         const lockData = lockDoc.data();
         const lockExpiresAt = lockData?.expiresAt?.toDate ? lockData.expiresAt.toDate() : (lockData?.expiresAt ? new Date(lockData.expiresAt) : null);
-        
+
         // If an active lock exists and has not expired, abort
         if (!lockExpiresAt || lockExpiresAt > new Date()) {
           throw new HttpsError("already-exists", "This time slot is currently held or already reserved.");
@@ -246,7 +245,7 @@ export const initiateDepositBooking = onCall(
  * Verifies PayHere cryptographic signature, commits booking confirmation, and credits tenant ledger.
  */
 export const payhereNotifyWebhook = onRequest(
-  { secrets: ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"], cors: true },
+  { cors: true },
   async (req, res) => {
     try {
       const data = req.body;
@@ -438,28 +437,51 @@ export const onAppointmentCreated = onDocumentCreated(
       const tenantSnap = await db.doc(`tenants/${tenantId}`).get();
       const ownerUid = tenantSnap.data()?.ownerUid;
 
+      // Find FCM tokens: either for the specific ownerUid or any admin assigned to this tenant
+      const tokensToSend = new Set<string>();
+
       if (ownerUid) {
         const adminSnapshot = await db.collection("admins").doc(ownerUid).get();
         const fcmToken = adminSnapshot.data()?.fcmToken;
+        if (fcmToken) tokensToSend.add(fcmToken);
+      }
 
-        if (fcmToken) {
-          const timeFormatted = bookingData.startTime?.toDate
-            ? bookingData.startTime.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-            : new Date(bookingData.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      // Also check admins collection for any admin with matching tenantId or all admins
+      const matchingAdmins = await db.collection("admins").where("tenantId", "in", [tenantId, "all"]).get();
+      matchingAdmins.forEach((doc) => {
+        const token = doc.data()?.fcmToken;
+        if (token) tokensToSend.add(token);
+      });
 
-          await admin.messaging().send({
-            token: fcmToken,
-            notification: {
-              title: "✦ New Salon Booking",
-              body: `${bookingData.customerName} - ${bookingData.serviceName} at ${timeFormatted}`,
-            },
-            data: {
-              appointmentId: appointmentId,
-              tenantId: tenantId,
-              route: "/admin",
-            },
-          });
+      // Also get any general admin tokens
+      const allAdmins = await db.collection("admins").limit(10).get();
+      allAdmins.forEach((doc) => {
+        const d = doc.data();
+        if (d?.fcmToken && (!d.tenantId || d.tenantId === tenantId)) {
+          tokensToSend.add(d.fcmToken);
         }
+      });
+
+      if (tokensToSend.size > 0) {
+        const timeFormatted = bookingData.startTime?.toDate
+          ? bookingData.startTime.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+          : new Date(bookingData.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+        const messages = Array.from(tokensToSend).map((token) => ({
+          token,
+          notification: {
+            title: "✦ New Salon Booking",
+            body: `${bookingData.customerName} booked ${bookingData.serviceName} at ${timeFormatted}`,
+          },
+          data: {
+            appointmentId: appointmentId,
+            tenantId: tenantId,
+            route: "/admin",
+          },
+        }));
+
+        await Promise.allSettled(messages.map((m) => admin.messaging().send(m)));
+        console.log(`Dispatched push notifications to ${tokensToSend.size} admin device(s).`);
       }
     } catch (fcmError) {
       console.warn("FCM dispatch notice:", fcmError);
@@ -541,8 +563,8 @@ export const syncUserProfile = onCall(async (request) => {
     // If first user on the platform and email contains super admin keyword, seed super_admin
     const email = (user.email || "").toLowerCase();
     if (
-      email.includes("admin") || 
-      email === "admin@aurasalon.com" || 
+      email.includes("admin") ||
+      email === "admin@aurasalon.com" ||
       email === "pasinduuthpal@gmail.com"
     ) {
       role = "super_admin";

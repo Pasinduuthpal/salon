@@ -82,7 +82,7 @@ function generateReferenceNumber(tenantSlug) {
  * Callable Cloud Function: Multi-Tenant Slot Hold & PayHere Hash Generator
  * Supports optional upfront deposits (e.g., 500 LKR) or instant bookings.
  */
-exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"] }, async (request) => {
+exports.initiateDepositBooking = (0, https_1.onCall)(async (request) => {
     const data = request.data;
     const { tenantId = "royal-salon", serviceId, staffId, startTimeIso, customerName, customerPhone, customerEmail = "customer@gmail.com", payDeposit = true, notes = "", channel = "web", } = data;
     if (!serviceId || !staffId || !startTimeIso || !customerName || !customerPhone) {
@@ -234,7 +234,7 @@ exports.initiateDepositBooking = (0, https_1.onCall)({ secrets: ["PAYHERE_MERCHA
  * HTTPS Webhook: PayHere IPN Notification Endpoint (`notify_url`)
  * Verifies PayHere cryptographic signature, commits booking confirmation, and credits tenant ledger.
  */
-exports.payhereNotifyWebhook = (0, https_1.onRequest)({ secrets: ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"], cors: true }, async (req, res) => {
+exports.payhereNotifyWebhook = (0, https_1.onRequest)({ cors: true }, async (req, res) => {
     try {
         const data = req.body;
         const { merchant_id, order_id, payhere_amount, payhere_currency, status_code, md5sig, custom_1: tenantId = "royal-salon", custom_2: appointmentId, payment_id, } = data;
@@ -387,26 +387,47 @@ exports.onAppointmentCreated = (0, firestore_1.onDocumentCreated)("tenants/{tena
     try {
         const tenantSnap = await db.doc(`tenants/${tenantId}`).get();
         const ownerUid = tenantSnap.data()?.ownerUid;
+        // Find FCM tokens: either for the specific ownerUid or any admin assigned to this tenant
+        const tokensToSend = new Set();
         if (ownerUid) {
             const adminSnapshot = await db.collection("admins").doc(ownerUid).get();
             const fcmToken = adminSnapshot.data()?.fcmToken;
-            if (fcmToken) {
-                const timeFormatted = bookingData.startTime?.toDate
-                    ? bookingData.startTime.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-                    : new Date(bookingData.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-                await admin.messaging().send({
-                    token: fcmToken,
-                    notification: {
-                        title: "✦ New Salon Booking",
-                        body: `${bookingData.customerName} - ${bookingData.serviceName} at ${timeFormatted}`,
-                    },
-                    data: {
-                        appointmentId: appointmentId,
-                        tenantId: tenantId,
-                        route: "/admin",
-                    },
-                });
+            if (fcmToken)
+                tokensToSend.add(fcmToken);
+        }
+        // Also check admins collection for any admin with matching tenantId or all admins
+        const matchingAdmins = await db.collection("admins").where("tenantId", "in", [tenantId, "all"]).get();
+        matchingAdmins.forEach((doc) => {
+            const token = doc.data()?.fcmToken;
+            if (token)
+                tokensToSend.add(token);
+        });
+        // Also get any general admin tokens
+        const allAdmins = await db.collection("admins").limit(10).get();
+        allAdmins.forEach((doc) => {
+            const d = doc.data();
+            if (d?.fcmToken && (!d.tenantId || d.tenantId === tenantId)) {
+                tokensToSend.add(d.fcmToken);
             }
+        });
+        if (tokensToSend.size > 0) {
+            const timeFormatted = bookingData.startTime?.toDate
+                ? bookingData.startTime.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                : new Date(bookingData.startTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+            const messages = Array.from(tokensToSend).map((token) => ({
+                token,
+                notification: {
+                    title: "✦ New Salon Booking",
+                    body: `${bookingData.customerName} booked ${bookingData.serviceName} at ${timeFormatted}`,
+                },
+                data: {
+                    appointmentId: appointmentId,
+                    tenantId: tenantId,
+                    route: "/admin",
+                },
+            }));
+            await Promise.allSettled(messages.map((m) => admin.messaging().send(m)));
+            console.log(`Dispatched push notifications to ${tokensToSend.size} admin device(s).`);
         }
     }
     catch (fcmError) {
