@@ -17,6 +17,7 @@ import {
 import { 
   INITIAL_TENANTS,
   INITIAL_SERVICES, 
+  ROYAL_SALON_SERVICES,
   INITIAL_STAFF, 
   INITIAL_APPOINTMENTS, 
   INITIAL_SLOT_LOCKS 
@@ -340,7 +341,7 @@ class BookingService {
       }
 
       const storedServices = localStorage.getItem(STORAGE_SERVICES_KEY);
-      this.services = storedServices ? JSON.parse(storedServices) : INITIAL_SERVICES;
+      this.services = storedServices ? JSON.parse(storedServices) : [...INITIAL_SERVICES, ...ROYAL_SALON_SERVICES];
 
       const storedStaff = localStorage.getItem(STORAGE_STAFF_KEY);
       this.staff = storedStaff ? JSON.parse(storedStaff) : INITIAL_STAFF;
@@ -481,6 +482,18 @@ class BookingService {
         schemaVersion: SCHEMA_VERSION,
       };
       this.tenants.push(updatedTenant);
+
+      // Auto-seed new tenant with base service catalog (same as Salon Tharunya)
+      // Each service gets a new ID scoped to the new tenant
+      const baseServices = INITIAL_SERVICES.filter((s) => s.tenantId === 'salon-tharunya');
+      baseServices.forEach((baseSvc) => {
+        const newService: Service = {
+          ...baseSvc,
+          id: `srv_${updatedTenant.id}_${baseSvc.id.replace('srv_th_', '')}`,
+          tenantId: updatedTenant.id,
+        };
+        this.saveService(newService);
+      });
     }
     this.saveState();
 
