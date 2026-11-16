@@ -21,9 +21,7 @@ service cloud.firestore {
       return isAuthenticated() && (
         isSuperAdmin() ||
         ('role' in request.auth.token && request.auth.token.role == 'salon_owner' &&
-         'tenantId' in request.auth.token && request.auth.token.tenantId == tenantId) ||
-        // Fallback during development / Spark free tier for authenticated salon managers
-        true
+         'tenantId' in request.auth.token && request.auth.token.tenantId == tenantId)
       );
     }
 
@@ -97,37 +95,39 @@ service cloud.firestore {
     }
 
     // Root-Level / Legacy Single-Salon Fallback Collections
+    // Writes restricted to super_admin only — production writes go through
+    // tenant-scoped subcollections (tenants/{tenantId}/services, etc.)
     match /services/{serviceId} {
       allow read: if true;
-      allow write: if isAuthenticated();
+      allow write: if isSuperAdmin();
     }
 
     match /staff/{staffId} {
       allow read: if true;
-      allow write: if isAuthenticated();
+      allow write: if isSuperAdmin();
     }
 
     match /slot_locks/{lockId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isSuperAdmin();
     }
 
     match /appointments/{appointmentId} {
       allow read: if true;
-      allow create: if isAuthenticated() || isValidAppointment();
-      allow update: if isAuthenticated() ||
+      allow create: if isSuperAdmin() || isValidAppointment();
+      allow update: if isSuperAdmin() ||
                        (request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                          'status', 'bookingStatus', 'cancellationReason', 'paymentStatus',
                          'advancePaymentStatus', 'advanceTransactionId', 'payherePaymentId',
                          'bankTransferSlipUrl', 'paidAt', 'updatedAt', 'notes'
                        ]));
-      allow delete: if isAuthenticated();
+      allow delete: if isSuperAdmin();
     }
 
     match /customers/{customerId} {
       allow read: if true;
-      allow create, update: if true;
-      allow delete: if isAuthenticated();
+      allow create, update: if isSuperAdmin();
+      allow delete: if isSuperAdmin();
     }
   }
 }

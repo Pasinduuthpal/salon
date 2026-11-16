@@ -59,6 +59,33 @@ class BookingService {
   constructor() {
     this.loadInitialState();
     this.initFirestoreSync();
+    this.initCrossTabSync();
+  }
+
+  /**
+   * Listens for localStorage changes from other browser tabs and refreshes
+   * local state to provide cross-tab consistency for slot locks and bookings.
+   */
+  private initCrossTabSync() {
+    if (typeof window === 'undefined') return;
+    const handleStorageEvent = (event: StorageEvent) => {
+      // Only react to changes in our storage keys
+      const relevantKeys = [
+        STORAGE_TENANTS_KEY,
+        STORAGE_SERVICES_KEY,
+        STORAGE_STAFF_KEY,
+        STORAGE_APPOINTMENTS_KEY,
+        STORAGE_LOCKS_KEY,
+        STORAGE_CUSTOMERS_KEY,
+        STORAGE_PAYOUTS_KEY,
+        STORAGE_ACTIVE_TENANT_KEY,
+      ];
+      if (event.key && relevantKeys.includes(event.key)) {
+        this.loadInitialState();
+        this.notifyListeners();
+      }
+    };
+    window.addEventListener('storage', handleStorageEvent);
   }
 
   private initFirestoreSync() {
@@ -73,8 +100,13 @@ class BookingService {
             const tenantObj: Tenant = { ...data, id: docSnap.id };
             const idx = this.tenants.findIndex((t) => t.id === tenantObj.id);
             if (idx >= 0) {
-              this.tenants[idx] = { ...this.tenants[idx], ...tenantObj };
-              hasChanges = true;
+              // Only overwrite local if remote updatedAt is newer (last-write-wins)
+              const remoteUpdated = tenantObj.updatedAt ? new Date(tenantObj.updatedAt).getTime() : 0;
+              const localUpdated = this.tenants[idx].updatedAt ? new Date(this.tenants[idx].updatedAt).getTime() : 0;
+              if (remoteUpdated > localUpdated) {
+                this.tenants[idx] = { ...this.tenants[idx], ...tenantObj };
+                hasChanges = true;
+              }
             } else {
               this.tenants.push(tenantObj);
               hasChanges = true;
@@ -83,25 +115,13 @@ class BookingService {
             // Attach listeners for this tenant's subcollections
             this.syncTenantAppointments(tenantObj.id);
             this.syncTenantSubcollection<Service>(tenantObj.id, 'services', (items) => {
-              items.forEach((item) => {
-                const idx = this.services.findIndex((s) => s.id === item.id);
-                if (idx >= 0) this.services[idx] = { ...this.services[idx], ...item };
-                else this.services.push(item);
-              });
+              this.services = items.reduce((acc, item) => this.safeMergeWithUpdatedAt(acc, item), this.services);
             });
             this.syncTenantSubcollection<StaffMember>(tenantObj.id, 'staff', (items) => {
-              items.forEach((item) => {
-                const idx = this.staff.findIndex((s) => s.id === item.id);
-                if (idx >= 0) this.staff[idx] = { ...this.staff[idx], ...item };
-                else this.staff.push(item);
-              });
+              this.staff = items.reduce((acc, item) => this.safeMergeWithUpdatedAt(acc, item), this.staff);
             });
             this.syncTenantSubcollection<Customer>(tenantObj.id, 'customers', (items) => {
-              items.forEach((item) => {
-                const idx = this.customers.findIndex((c) => c.id === item.id);
-                if (idx >= 0) this.customers[idx] = { ...this.customers[idx], ...item };
-                else this.customers.push(item);
-              });
+              this.customers = items.reduce((acc, item) => this.safeMergeWithUpdatedAt(acc, item), this.customers);
             });
           });
           if (hasChanges) {
@@ -119,8 +139,15 @@ class BookingService {
           const payout = { ...change.doc.data(), id: change.doc.id } as PlatformPayoutRecord;
           const idx = this.payouts.findIndex((p) => p.id === payout.id);
           if (change.type === 'added' || change.type === 'modified') {
-            if (idx >= 0) this.payouts[idx] = payout;
-            else this.payouts.unshift(payout);
+            if (idx >= 0) {
+              const remoteUpdated = payout.updatedAt ? new Date(payout.updatedAt).getTime() : 0;
+              const localUpdated = this.payouts[idx].updatedAt ? new Date(this.payouts[idx].updatedAt).getTime() : 0;
+              if (remoteUpdated > localUpdated) {
+                this.payouts[idx] = payout;
+              }
+            } else {
+              this.payouts.unshift(payout);
+            }
           } else if (change.type === 'removed') {
             if (idx >= 0) this.payouts.splice(idx, 1);
           }
@@ -175,11 +202,17 @@ class BookingService {
 
           if (change.type === 'added' || change.type === 'modified') {
             if (idx >= 0) {
-              this.appointments[idx] = { ...this.appointments[idx], ...remoteAppt };
+              // Only overwrite local if remote updatedAt is newer (last-write-wins)
+              const remoteUpdated = remoteAppt.updatedAt ? new Date(remoteAppt.updatedAt).getTime() : 0;
+              const localUpdated = this.appointments[idx].updatedAt ? new Date(this.appointments[idx].updatedAt).getTime() : 0;
+              if (remoteUpdated > localUpdated) {
+                this.appointments[idx] = { ...this.appointments[idx], ...remoteAppt };
+                hasChanges = true;
+              }
             } else {
               this.appointments.unshift(remoteAppt);
+              hasChanges = true;
             }
-            hasChanges = true;
 
             // Also ensure slot lock is maintained in memory for this appointment
             if (remoteAppt.lockDocumentId) {
@@ -334,6 +367,34 @@ class BookingService {
 
   private notifyListeners() {
     this.listeners.forEach((cb) => cb());
+  }
+
+  /**
+   * Executes a Firestore write operation with exponential backoff retry.
+   * Reduces data inconsistency from transient network/Firestore failures.
+   */
+  private async writeWithRetry<T>(
+    operation: () => Promise<T>,
+    maxRetries: number = 3,
+    baseDelayMs: number = 1000
+  ): Promise<T> {
+    let lastError: Error | null = null;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        return await operation();
+      } catch (err: any) {
+        lastError = err;
+        if (attempt < maxRetries - 1) {
+          const delay = baseDelayMs * Math.pow(2, attempt);
+          console.warn(
+            `[BookingService] Firestore write attempt ${attempt + 1}/${maxRetries} failed, retrying in ${delay}ms:`,
+            err.message
+          );
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
+      }
+    }
+    throw lastError!;
   }
 
   // ==========================================
@@ -708,6 +769,36 @@ class BookingService {
     return `lock_${staffId}_${normalizedTimeKey}`;
   }
 
+  /**
+   * Converts a UTC date to the equivalent local time in the given IANA timezone.
+   * Returns a Date object whose getDay()/getHours()/getMinutes() reflect the target timezone.
+   */
+  private getDateInTimezone(date: Date, timezone: string): Date {
+    return new Date(date.toLocaleString('en-US', { timeZone: timezone }));
+  }
+
+  /**
+   * Safely merges a remote item into a local array, only overwriting if the
+   * remote item's updatedAt is newer than the local item's updatedAt.
+   * Provides basic last-write-wins conflict resolution for dual-write sync.
+   */
+  private safeMergeWithUpdatedAt<T extends { id: string; updatedAt?: string }>(
+    local: T[],
+    remote: T
+  ): T[] {
+    const idx = local.findIndex((item) => item.id === remote.id);
+    if (idx === -1) {
+      return [...local, remote];
+    }
+    const localItem = local[idx];
+    const remoteUpdated = remote.updatedAt ? new Date(remote.updatedAt).getTime() : 0;
+    const localUpdated = localItem.updatedAt ? new Date(localItem.updatedAt).getTime() : 0;
+    if (remoteUpdated > localUpdated) {
+      return local.map((item, i) => (i === idx ? { ...localItem, ...remote } : item));
+    }
+    return local;
+  }
+
   public getSlotLocks(tenantId?: string): SlotLock[] {
     const targetTenant = tenantId || this.activeTenantId;
     return this.slotLocks.filter((l) => !l.tenantId || l.tenantId === targetTenant);
@@ -720,19 +811,25 @@ class BookingService {
     tenantId?: string
   ): TimeSlot[] {
     const targetTenant = tenantId || this.activeTenantId;
+    const tenant = this.getTenantById(targetTenant);
+    const timezone = tenant?.timezone || 'Asia/Colombo';
+
+    // Convert the selected date to the tenant's local timezone so day-of-week and hours
+    // are computed against the salon's local time, not the browser's timezone.
+    const localDate = this.getDateInTimezone(date, timezone);
     const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
-    const dayName = dayNames[date.getDay()];
+    const dayName = dayNames[localDate.getDay()];
     
     let targetStaffList = this.getStaff(targetTenant);
     if (staffId !== 'any') {
       const member = targetStaffList.find((s) => s.id === staffId);
-      targetStaffList = member ? [member] : targetStaffList;
+      targetStaffList = member ? [member] : [];
     }
 
     if (targetStaffList.length === 0) return [];
 
     const slots: TimeSlot[] = [];
-    const now = new Date();
+    const now = this.getDateInTimezone(new Date(), timezone);
 
     for (let hour = 9; hour < 19; hour++) {
       for (let min of [0, 30]) {
@@ -1018,15 +1115,19 @@ class BookingService {
 
     if (db) {
       try {
-        setDoc(doc(db, `tenants/${tenantId}/appointments`, appointmentId), newAppointment, { merge: true }).catch((err) => {
-          console.warn('Firestore setDoc appointment note:', err.message);
+        // Write appointment with retry for resilience against transient failures
+        await this.writeWithRetry(async () => {
+          await setDoc(doc(db, `tenants/${tenantId}/appointments`, appointmentId), newAppointment, { merge: true });
         });
 
-        // Sync Slot Lock to Firestore
-        setDoc(doc(db, `tenants/${tenantId}/slot_locks`, lockKey), newLock, { merge: true }).catch((err) => {
-          console.warn('Firestore setDoc slot lock note:', err.message);
+        // Sync Slot Lock to Firestore with retry
+        await this.writeWithRetry(async () => {
+          await setDoc(doc(db, `tenants/${tenantId}/slot_locks`, lockKey), newLock, { merge: true });
         });
-      } catch (e) {}
+      } catch (e) {
+        console.error('Firestore write failed after retries:', e);
+        // Local state is already saved; cloud will be reconciled on next sync
+      }
     }
 
     return {
@@ -1040,6 +1141,7 @@ class BookingService {
       bookingStatus: newAppointment.bookingStatus,
       serviceName: service.name,
       staffName,
+      paymentStatus: newAppointment.paymentStatus,
       depositAmount: depositAmountNum,
       advanceAmount: depositAmountNum,
       advancePaymentStatus: newAppointment.advancePaymentStatus,
@@ -1278,13 +1380,16 @@ class BookingService {
   // ==========================================
 
   public resetToDefaults() {
-    this.tenants = INITIAL_TENANTS;
+    // Use spread syntax to create shallow copies, preventing mutation of
+    // the shared INITIAL_* arrays when bookAppointment unshifts/pushes to them.
+    this.tenants = [...INITIAL_TENANTS];
     this.activeTenantId = 'royal-salon';
-    this.services = INITIAL_SERVICES;
-    this.staff = INITIAL_STAFF;
-    this.appointments = INITIAL_APPOINTMENTS;
-    this.slotLocks = INITIAL_SLOT_LOCKS;
+    this.services = [...INITIAL_SERVICES];
+    this.staff = [...INITIAL_STAFF];
+    this.appointments = [...INITIAL_APPOINTMENTS];
+    this.slotLocks = [...INITIAL_SLOT_LOCKS];
     this.payouts = [];
+    this.customers = [];
     this.saveState();
   }
 

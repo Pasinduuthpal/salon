@@ -1,0 +1,377 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { bookingService } from '../services/bookingService';
+import { Service, StaffMember, Customer, Tenant } from '../types';
+
+// Mock Firebase modules
+vi.mock('../firebase/config', () => ({
+  isFirebaseConfigured: false,
+  db: null,
+  functions: null,
+  auth: null,
+}));
+
+// Helper to create a test service
+const makeService = (overrides: Partial<Service> = {}): Service => ({
+  id: 'srv_test',
+  tenantId: 'test-tenant',
+  name: 'Test Service',
+  category: 'hair',
+  durationMinutes: 30,
+  price: 1000,
+  description: 'Test',
+  imageUrl: undefined,
+  isActive: true,
+  featured: false,
+  ...overrides,
+});
+
+// Helper to create test staff (Mon-Fri 9-5, Asia/Colombo timezone)
+const makeStaff = (overrides: Partial<StaffMember> = {}): StaffMember => {
+  const workingHours = {
+    monday: { isOpen: true, startHour: 9, endHour: 17 },
+    tuesday: { isOpen: true, startHour: 9, endHour: 17 },
+    wednesday: { isOpen: true, startHour: 9, endHour: 17 },
+    thursday: { isOpen: true, startHour: 9, endHour: 17 },
+    friday: { isOpen: true, startHour: 9, endHour: 17 },
+    saturday: { isOpen: false, startHour: 9, endHour: 17 },
+    sunday: { isOpen: false, startHour: 9, endHour: 17 },
+  };
+  return {
+    id: 'staff_test',
+    tenantId: 'test-tenant',
+    name: 'Test Staff',
+    title: 'Stylist',
+    gender: 'female',
+    avatarUrl: undefined,
+    specialties: ['hair'],
+    rating: 5.0,
+    reviewCount: 0,
+    bio: 'Test',
+    workingHours,
+    breakIntervals: [],
+    isActive: true,
+    ...overrides,
+  };
+};
+
+// Helper to create a test tenant (no deposit required)
+const makeTenant = (overrides: Partial<Tenant> = {}): Tenant => ({
+  id: 'test-tenant',
+  name: 'Test Tenant',
+  slug: 'test-tenant',
+  ownerUid: 'owner_1',
+  depositRequired: false,
+  depositAmount: 0,
+  depositPaymentMethod: 'both',
+  status: 'active',
+  balanceOwed: 0,
+  currency: 'LKR',
+  timezone: 'Asia/Colombo',
+  createdAt: new Date().toISOString(),
+  ...overrides,
+});
+
+// UTC helper: Nov 23 2026 is a Monday. 4:30 AM UTC = 10:00 AM Asia/Colombo.
+const MONDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 23, 4, 30, 0)); // 10:00 AM Colombo
+const MONDAY_8PM_COLOMBO = new Date(Date.UTC(2026, 10, 23, 14, 30, 0)); // 8:00 PM Colombo (after hours)
+const SATURDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 21, 4, 30, 0)); // 10:00 AM Colombo Saturday (closed)
+
+describe('BookingService', () => {
+  beforeEach(() => {
+    bookingService.resetToDefaults();
+  });
+
+  describe('computeAvailableSlots', () => {
+    it('should return available slots during working hours', () => {
+      const service = makeService({ durationMinutes: 30 });
+      const staff = makeStaff();
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+
+      const slots = bookingService.computeAvailableSlots(MONDAY_10AM_COLOMBO, 'staff_test', 30, 'test-tenant');
+
+      const tenAM = slots.find((s) => s.displayTime.includes('10:00 AM'));
+      expect(tenAM).toBeDefined();
+      expect(tenAM?.isAvailable).toBe(true);
+    });
+
+    it('should return unavailable slots outside working hours', () => {
+      const service = makeService({ durationMinutes: 30 });
+      const staff = makeStaff();
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+
+      const slots = bookingService.computeAvailableSlots(MONDAY_8PM_COLOMBO, 'staff_test', 30, 'test-tenant');
+
+      // Slots are only generated within working hours.
+      // 8 PM should not appear in the slot list at all.
+      const eightPM = slots.find((s) => s.displayTime.includes('8:00 PM'));
+      expect(eightPM).toBeUndefined();
+
+      // All slots should be before 8 PM
+      slots.forEach((s) => {
+        expect(s.displayTime).not.toContain('8:00 PM');
+        expect(s.displayTime).not.toContain('8:30 PM');
+      });
+    });
+
+    it('should return unavailable slots on closed days', () => {
+      const service = makeService({ durationMinutes: 30 });
+      const staff = makeStaff();
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+
+      const slots = bookingService.computeAvailableSlots(SATURDAY_10AM_COLOMBO, 'staff_test', 30, 'test-tenant');
+
+      const tenAM = slots.find((s) => s.displayTime.includes('10:00 AM'));
+      expect(tenAM).toBeDefined();
+      expect(tenAM?.isAvailable).toBe(false);
+      expect(tenAM?.lockReason).toBe('Salon / Stylist Closed');
+    });
+
+    it('should block slots during break intervals', () => {
+      const service = makeService({ durationMinutes: 30 });
+      const staff = makeStaff({
+        breakIntervals: [{ start: '13:00', end: '14:00', label: 'Lunch' }],
+      });
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+
+      // 1:00 PM Colombo = 7:30 AM UTC
+      const onePM = new Date(Date.UTC(2026, 10, 23, 7, 30, 0));
+      const slots = bookingService.computeAvailableSlots(onePM, 'staff_test', 30, 'test-tenant');
+
+      const onePMSlot = slots.find((s) => s.displayTime.includes('1:00 PM'));
+      expect(onePMSlot).toBeDefined();
+      expect(onePMSlot?.isAvailable).toBe(false);
+      expect(onePMSlot?.lockReason).toBe('Stylist break');
+    });
+
+    it('should return empty array when no staff available', () => {
+      const service = makeService({ durationMinutes: 30 });
+      bookingService.saveService(service);
+
+      const slots = bookingService.computeAvailableSlots(MONDAY_10AM_COLOMBO, 'nonexistent_staff', 30, 'test-tenant');
+
+      expect(slots).toEqual([]);
+    });
+  });
+
+  describe('bookAppointment', () => {
+    it('should create a confirmed appointment without deposit', async () => {
+      const service = makeService({ durationMinutes: 30, price: 1000 });
+      const staff = makeStaff();
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+      bookingService.saveTenant(makeTenant());
+
+      const result = await bookingService.bookAppointment({
+        tenantId: 'test-tenant',
+        serviceId: 'srv_test',
+        staffId: 'staff_test',
+        startTimeIso: MONDAY_10AM_COLOMBO.toISOString(),
+        customerName: 'John Doe',
+        customerPhone: '+94 77 100 0001',
+        channel: 'web',
+        payDeposit: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.appointmentId).toBeDefined();
+      expect(result.referenceNumber).toBeDefined();
+      expect(result.status).toBe('confirmed');
+      expect(result.paymentStatus).toBe('paid');
+    });
+
+    it('should prevent double-booking the same slot', async () => {
+      const service = makeService({ durationMinutes: 30 });
+      const staff = makeStaff();
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+      bookingService.saveTenant(makeTenant());
+
+      const result1 = await bookingService.bookAppointment({
+        tenantId: 'test-tenant',
+        serviceId: 'srv_test',
+        staffId: 'staff_test',
+        startTimeIso: MONDAY_10AM_COLOMBO.toISOString(),
+        customerName: 'Customer A',
+        customerPhone: '+94 77 100 0002',
+        channel: 'web',
+        payDeposit: false,
+      });
+
+      // If first booking succeeded, second should fail
+      if (result1.success) {
+        const result2 = await bookingService.bookAppointment({
+          tenantId: 'test-tenant',
+          serviceId: 'srv_test',
+          staffId: 'staff_test',
+          startTimeIso: MONDAY_10AM_COLOMBO.toISOString(),
+          customerName: 'Customer B',
+          customerPhone: '+94 77 100 0003',
+          channel: 'web',
+          payDeposit: false,
+        });
+
+        expect(result2.success).toBe(false);
+        expect(result2.error).toContain('reserved');
+      } else {
+        // If first booking failed, log why for debugging
+        console.warn('First booking failed:', result1.error);
+        expect(result1.success).toBe(true);
+      }
+    });
+
+    it('should create a customer record from appointment', async () => {
+      const service = makeService({ durationMinutes: 30, price: 1000 });
+      const staff = makeStaff();
+      bookingService.saveService(service);
+      bookingService.saveStaff(staff);
+      bookingService.saveTenant(makeTenant());
+
+      await bookingService.bookAppointment({
+        tenantId: 'test-tenant',
+        serviceId: 'srv_test',
+        staffId: 'staff_test',
+        startTimeIso: MONDAY_10AM_COLOMBO.toISOString(),
+        customerName: 'Jane Smith',
+        customerPhone: '+94 77 100 0004',
+        channel: 'web',
+        payDeposit: false,
+      });
+
+      const customers = bookingService.getCustomers('test-tenant');
+      expect(customers.length).toBe(1);
+      expect(customers[0].name).toBe('Jane Smith');
+      expect(customers[0].phone).toBe('+94 77 100 0004');
+      expect(customers[0].totalVisits).toBe(1);
+    });
+  });
+
+  describe('customer management', () => {
+    it('should save and retrieve customers', () => {
+      const customer: Customer = {
+        id: 'cust_1',
+        tenantId: 'test-tenant',
+        name: 'Alice Wong',
+        phone: '+94 77 999 9999',
+        email: 'alice@example.com',
+        totalVisits: 3,
+        totalSpent: 5000,
+        firstVisit: new Date().toISOString(),
+        lastVisit: new Date().toISOString(),
+        preferredStaffId: 'staff_test',
+        preferredServices: ['srv_1'],
+        tags: ['VIP'],
+        source: 'web',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      bookingService.saveCustomer(customer);
+      const retrieved = bookingService.getCustomerById('cust_1', 'test-tenant');
+      expect(retrieved).toBeDefined();
+      expect(retrieved?.name).toBe('Alice Wong');
+    });
+
+    it('should find customer by phone', () => {
+      const customer: Customer = {
+        id: 'cust_2',
+        tenantId: 'test-tenant',
+        name: 'Bob Kumar',
+        phone: '+94 77 888 8888',
+        totalVisits: 1,
+        totalSpent: 1000,
+        firstVisit: new Date().toISOString(),
+        lastVisit: new Date().toISOString(),
+        preferredStaffId: undefined,
+        preferredServices: [],
+        tags: [],
+        source: 'walk-in',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      bookingService.saveCustomer(customer);
+      const found = bookingService.getCustomerByPhone('+94 77 888 8888', 'test-tenant');
+      expect(found).toBeDefined();
+      expect(found?.name).toBe('Bob Kumar');
+    });
+
+    it('should isolate customers by tenant', () => {
+      const customerA: Customer = {
+        id: 'cust_a',
+        tenantId: 'tenant-a',
+        name: 'Customer A',
+        phone: '+94 77 111 1111',
+        totalVisits: 1,
+        totalSpent: 1000,
+        firstVisit: new Date().toISOString(),
+        lastVisit: new Date().toISOString(),
+        preferredStaffId: undefined,
+        preferredServices: [],
+        tags: [],
+        source: 'web',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      const customerB: Customer = {
+        id: 'cust_b',
+        tenantId: 'tenant-b',
+        name: 'Customer B',
+        phone: '+94 77 222 2222',
+        totalVisits: 1,
+        totalSpent: 1000,
+        firstVisit: new Date().toISOString(),
+        lastVisit: new Date().toISOString(),
+        preferredStaffId: undefined,
+        preferredServices: [],
+        tags: [],
+        source: 'web',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      bookingService.saveCustomer(customerA);
+      bookingService.saveCustomer(customerB);
+
+      const tenantsA = bookingService.getCustomers('tenant-a');
+      const tenantsB = bookingService.getCustomers('tenant-b');
+
+      expect(tenantsA.length).toBe(1);
+      expect(tenantsA[0].name).toBe('Customer A');
+      expect(tenantsB.length).toBe(1);
+      expect(tenantsB[0].name).toBe('Customer B');
+    });
+  });
+
+  describe('safeMergeWithUpdatedAt', () => {
+    it('should add new items', () => {
+      const local: any[] = [];
+      const remote = { id: '1', name: 'Remote', updatedAt: '2026-01-01T10:00:00Z' };
+      const result = bookingService['safeMergeWithUpdatedAt'](local, remote);
+      expect(result.length).toBe(1);
+      expect(result[0].name).toBe('Remote');
+    });
+
+    it('should overwrite local when remote updatedAt is newer', () => {
+      const local: any[] = [
+        { id: '1', name: 'Local Old', updatedAt: '2026-01-01T09:00:00Z' },
+      ];
+      const remote = { id: '1', name: 'Remote New', updatedAt: '2026-01-01T10:00:00Z' };
+      const result = bookingService['safeMergeWithUpdatedAt'](local, remote);
+      expect(result[0].name).toBe('Remote New');
+    });
+
+    it('should NOT overwrite local when remote updatedAt is older', () => {
+      const local: any[] = [
+        { id: '1', name: 'Local New', updatedAt: '2026-01-01T11:00:00Z' },
+      ];
+      const remote = { id: '1', name: 'Remote Old', updatedAt: '2026-01-01T10:00:00Z' };
+      const result = bookingService['safeMergeWithUpdatedAt'](local, remote);
+      expect(result[0].name).toBe('Local New');
+    });
+  });
+});

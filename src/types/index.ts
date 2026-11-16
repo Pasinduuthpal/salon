@@ -99,6 +99,7 @@ export interface Tenant {
   status: TenantStatus;
   balanceOwed: number; // Platform collected deposits owed to salon owner
   currency: string; // "LKR"
+  timezone?: string; // IANA timezone, e.g. "Asia/Colombo" (default: "Asia/Colombo")
   themeColor?: string;
   createdAt: string;
   updatedAt?: string;
@@ -200,6 +201,7 @@ export interface ReservationResult {
   bookingStatus?: BookingStatus;
   serviceName?: string;
   staffName?: string;
+  paymentStatus?: AdvancePaymentStatus;
   depositAmount?: number;
   advanceAmount?: number;
   advancePaymentStatus?: AdvancePaymentStatus;
@@ -237,4 +239,5 @@ export interface PlatformPayoutRecord {
   processedAt?: string;
   note?: string;
   createdAt: string;
+  updatedAt?: string;
 }

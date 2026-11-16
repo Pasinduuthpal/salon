@@ -27,6 +27,7 @@ export const INITIAL_TENANTS: Tenant[] = [
     status: 'active',
     balanceOwed: 5000,
     currency: 'LKR',
+    timezone: 'Asia/Colombo',
     themeColor: '#D4AF37',
     createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
   },
@@ -54,6 +55,7 @@ export const INITIAL_TENANTS: Tenant[] = [
     status: 'active',
     balanceOwed: 2000,
     currency: 'LKR',
+    timezone: 'Asia/Colombo',
     themeColor: '#D4AF37',
     createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
   }
