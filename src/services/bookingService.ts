@@ -1,12 +1,12 @@
-import { 
+import {
   Tenant,
   BankDetails,
-  Service, 
-  StaffMember, 
-  Appointment, 
-  SlotLock, 
-  TimeSlot, 
-  ReservationRequest, 
+  Service,
+  StaffMember,
+  Appointment,
+  SlotLock,
+  TimeSlot,
+  ReservationRequest,
   ReservationResult,
   AppointmentStatus,
   AdvancePaymentStatus,
@@ -14,38 +14,56 @@ import {
   Customer,
   PaginatedResult
 } from '../types';
-import { 
+import {
   INITIAL_TENANTS,
-  INITIAL_SERVICES, 
+  INITIAL_SERVICES,
   ROYAL_SALON_SERVICES,
-  INITIAL_STAFF, 
-  INITIAL_APPOINTMENTS, 
-  INITIAL_SLOT_LOCKS 
+  INITIAL_STAFF,
+  INITIAL_APPOINTMENTS,
+  INITIAL_SLOT_LOCKS
 } from './mockData';
 import { isFirebaseConfigured, db, functions } from '../firebase/config';
-import { 
-  collection, 
-  doc, 
-  onSnapshot, 
-  getDocs, 
+import {
+  collection,
+  doc,
+  onSnapshot,
+  getDocs,
   setDoc,
   deleteDoc,
-  query, 
+  query,
   orderBy,
   Timestamp
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
 /**
- * Recursively converts Firestore Timestamp objects to ISO 8601 strings so that
- * all date fields in documents written by Cloud Functions (which use
- * admin.firestore.Timestamp) are normalised to plain strings before being stored
- * in the local in-memory/localStorage state.
+ * Normalizes an appointment object coming from Firestore (via Cloud Function) or
+ * localStorage cache, fixing two known data inconsistencies:
  *
- * Without this, fields like `startTime`, `endTime`, `createdAt`, `expiresAt`, and
- * `updatedAt` arrive as `{seconds: N, nanoseconds: N}` objects, breaking every
- * `new Date(field)` call and causing slot-availability checks, conflict detection,
- * and the last-write-wins merge logic to silently malfunction.
+ * 1. Firestore Timestamps → ISO strings (handled by normalizeFirestoreTimestamps).
+ * 2. status: "pending_payment" — the Cloud Function uses this as a combined status,
+ *    but the client's AppointmentStatus type only allows 'confirmed' | 'rescheduled' |
+ *    'completed' | 'cancelled' | 'no-show'. Map it to 'confirmed' so the appointment
+ *    appears in the agenda; the bookingStatus field still carries the original value.
+ */
+function normalizeAppointment(raw: Appointment): Appointment {
+  const appt = normalizeFirestoreTimestamps(raw);
+  // Coerce Cloud Function's "pending_payment" status to 'confirmed' so it shows in
+  // the agenda. bookingStatus retains the original "pending_payment" value for
+  // payment-state display (e.g. "Pending Bank Slip").
+  if ((appt.status as string) === 'pending_payment') {
+    return { ...appt, status: 'confirmed', bookingStatus: appt.bookingStatus ?? 'pending_payment' };
+  }
+  return appt;
+}
+ * all date fields in documents written by Cloud Functions(which use
+  * admin.firestore.Timestamp) are normalised to plain strings before being stored
+    * in the local in -memory / localStorage state.
+ *
+ * Without this, fields like`startTime`, `endTime`, `createdAt`, `expiresAt`, and
+  * `updatedAt` arrive as `{seconds: N, nanoseconds: N}` objects, breaking every
+    * `new Date(field)` call and causing slot - availability checks, conflict detection,
+ * and the last - write - wins merge logic to silently malfunction.
  */
 function normalizeFirestoreTimestamps<T extends object>(obj: T): T {
   if (obj === null || typeof obj !== 'object') return obj;
@@ -274,7 +292,7 @@ class BookingService {
       const unsub = onSnapshot(apptsCol, (snapshot) => {
         let hasChanges = false;
         snapshot.docChanges().forEach((change) => {
-          const remoteAppt = normalizeFirestoreTimestamps({ ...change.doc.data(), id: change.doc.id }) as Appointment;
+          const remoteAppt = normalizeAppointment({ ...change.doc.data(), id: change.doc.id } as Appointment);
           const idx = this.appointments.findIndex((a) => a.id === remoteAppt.id);
 
           if (change.type === 'added' || change.type === 'modified') {
@@ -376,7 +394,7 @@ class BookingService {
 
       // Apply schema migrations to all tenants
       this.tenants = this.tenants.map((t) => migrateTenant(t));
-      
+
       const storedActiveTenant = localStorage.getItem(STORAGE_ACTIVE_TENANT_KEY);
       if (storedActiveTenant && this.tenants.some((t) => t.id === storedActiveTenant)) {
         this.activeTenantId = storedActiveTenant;
@@ -391,10 +409,23 @@ class BookingService {
       this.staff = storedStaff ? JSON.parse(storedStaff) : INITIAL_STAFF;
 
       const storedAppointments = localStorage.getItem(STORAGE_APPOINTMENTS_KEY);
-      this.appointments = storedAppointments ? JSON.parse(storedAppointments) : INITIAL_APPOINTMENTS;
+      // Normalize any Firestore Timestamp objects that may have been cached before the
+      // normalizeFirestoreTimestamps fix was applied. Without this, cached appointments
+      // written by Cloud Functions (which use admin.firestore.Timestamp) would have their
+      // date fields stored as {seconds, nanoseconds} JSON objects, causing isSameDay() and
+      // date comparisons to silently return NaN / false.
+      this.appointments = storedAppointments
+        ? (JSON.parse(storedAppointments) as Appointment[]).map((a) =>
+          normalizeAppointment(a)
+        )
+        : INITIAL_APPOINTMENTS;
 
       const storedLocks = localStorage.getItem(STORAGE_LOCKS_KEY);
-      this.slotLocks = storedLocks ? JSON.parse(storedLocks) : INITIAL_SLOT_LOCKS;
+      this.slotLocks = storedLocks
+        ? (JSON.parse(storedLocks) as SlotLock[]).map((l) =>
+          normalizeFirestoreTimestamps(l)
+        )
+        : INITIAL_SLOT_LOCKS;
 
       const storedPayouts = localStorage.getItem(STORAGE_PAYOUTS_KEY);
       this.payouts = storedPayouts ? JSON.parse(storedPayouts) : [
@@ -569,7 +600,7 @@ class BookingService {
           }, { merge: true }).catch((err) => {
             console.warn('Firestore updateTenantDepositSettings note:', err.message);
           });
-        } catch (e) {}
+        } catch (e) { }
       }
     }
   }
@@ -606,7 +637,7 @@ class BookingService {
           }, { merge: true }).catch((err) => {
             console.warn('Firestore updateTenantPaymentSettings note:', err.message);
           });
-        } catch (e) {}
+        } catch (e) { }
       }
     }
   }
@@ -806,7 +837,7 @@ class BookingService {
   public getCustomerByPhone(phone: string, tenantId?: string): Customer | undefined {
     const targetTenant = tenantId || this.activeTenantId;
     const normalizedPhone = phone.replace(/[^0-9]/g, '');
-    return this.customers.find((c) => 
+    return this.customers.find((c) =>
       c.tenantId === targetTenant && c.phone.replace(/[^0-9]/g, '') === normalizedPhone
     );
   }
@@ -868,7 +899,7 @@ class BookingService {
   public createOrUpdateCustomerFromAppointment(appointment: Appointment) {
     const tenantId = appointment.tenantId || this.activeTenantId;
     const existing = this.getCustomerByPhone(appointment.customerPhone, tenantId);
-    
+
     if (existing) {
       // Update existing customer
       const updated: Customer = {
@@ -918,11 +949,11 @@ class BookingService {
     const customers = this.getCustomers(tenantId, includeAllForSuperAdmin);
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    
+
     const newThisMonth = customers.filter(c => new Date(c.createdAt) >= startOfMonth).length;
     const totalRevenue = customers.reduce((sum, c) => sum + c.totalSpent, 0);
     const totalVisits = customers.reduce((sum, c) => sum + c.totalVisits, 0);
-    
+
     return {
       totalCustomers: customers.length,
       totalRevenue,
@@ -992,7 +1023,7 @@ class BookingService {
     const localDate = this.getDateInTimezone(date, timezone);
     const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
     const dayName = dayNames[localDate.getDay()];
-    
+
     let targetStaffList = this.getStaff(targetTenant);
     if (staffId !== 'any') {
       const member = targetStaffList.find((s) => s.id === staffId);
@@ -1191,16 +1222,16 @@ class BookingService {
     }
 
     // 2. Local Multi-Tenant Engine (Sandbox simulation / fallback)
-    const { 
-      serviceId, 
-      staffId, 
-      startTimeIso, 
-      customerName, 
-      customerPhone, 
+    const {
+      serviceId,
+      staffId,
+      startTimeIso,
+      customerName,
+      customerPhone,
       customerEmail = 'customer@gmail.com',
-      channel = 'web', 
-      payDeposit = true, 
-      notes = '' 
+      channel = 'web',
+      payDeposit = true,
+      notes = ''
     } = payload;
 
     const service = this.getServiceById(serviceId, tenantId);
@@ -1456,7 +1487,7 @@ class BookingService {
 
       // Also delete the slot lock document if it exists
       if (appt.lockDocumentId) {
-        deleteDoc(doc(db, `tenants/${targetTenant}/slot_locks`, appt.lockDocumentId)).catch(() => {});
+        deleteDoc(doc(db, `tenants/${targetTenant}/slot_locks`, appt.lockDocumentId)).catch(() => { });
       }
     }
 

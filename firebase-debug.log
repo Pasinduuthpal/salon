@@ -1,0 +1,316 @@
+[debug] [2026-11-18T11:07:17.070Z] ----------------------------------------------------------------------
+[debug] [2026-11-18T11:07:17.076Z] Command:       /opt/homebrew/Cellar/node/25.6.1/bin/node /opt/homebrew/bin/firebase deploy
+[debug] [2026-11-18T11:07:17.076Z] CLI Version:   15.33.0
+[debug] [2026-11-18T11:07:17.076Z] Platform:      darwin
+[debug] [2026-11-18T11:07:17.076Z] Node Version:  v25.6.1
+[debug] [2026-11-18T11:07:17.076Z] Detected Agent: unknown
+[debug] [2026-11-18T11:07:17.076Z] Time:          Wed Nov 18 2026 16:37:17 GMT+0530 (India Standard Time)
+[debug] [2026-11-18T11:07:17.076Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-11-18T11:07:17.091Z] >>> [apiv2][query] GET https://firebase-public.firebaseio.com/cli.json [none]
+[debug] [2026-11-18T11:07:17.895Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-11-18T11:07:17.895Z] > authorizing via signed-in user (pasinduuthpal@gmail.com)
+[debug] [2026-11-18T11:07:17.895Z] [iam] checking project saloon-b77ad for permissions ["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get","firebasehosting.sites.update"]
+[debug] [2026-11-18T11:07:17.895Z] Checked if tokens are valid: false, expires at: 1794837328995
+[debug] [2026-11-18T11:07:17.895Z] Checked if tokens are valid: false, expires at: 1794837328995
+[debug] [2026-11-18T11:07:17.896Z] > refreshing access token with scopes: []
+[debug] [2026-11-18T11:07:17.896Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-11-18T11:07:17.896Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-11-18T11:07:20.641Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-11-18T11:07:20.641Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-11-18T11:07:20.652Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions [none]
+[debug] [2026-11-18T11:07:20.652Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions  x-goog-user-project=saloon-b77ad
+[debug] [2026-11-18T11:07:20.652Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-11-18T11:07:21.606Z] <<< [apiv2][status] GET https://firebase-public.firebaseio.com/cli.json 200
+[debug] [2026-11-18T11:07:21.607Z] <<< [apiv2][body] GET https://firebase-public.firebaseio.com/cli.json {"cloudBuildErrorAfter":1594252800000,"cloudBuildWarnAfter":1590019200000,"defaultNode10After":1594252800000,"minVersion":"3.0.5","node8DeploysDisabledAfter":1613390400000,"node8RuntimeDisabledAfter":1615809600000,"node8WarnAfter":1600128000000}
+[debug] [2026-11-18T11:07:27.851Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions 200
+[debug] [2026-11-18T11:07:27.851Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions {"permissions":["cloudfunctions.functions.create","cloudfunctions.functions.delete","cloudfunctions.functions.get","cloudfunctions.functions.list","cloudfunctions.functions.update","cloudfunctions.operations.get","datastore.indexes.create","datastore.indexes.delete","datastore.indexes.list","datastore.indexes.update","firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-11-18T11:07:27.852Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:27.852Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:27.852Z] >>> [apiv2][query] POST https://iam.googleapis.com/v1/projects/saloon-b77ad/serviceAccounts/saloon-b77ad@appspot.gserviceaccount.com:testIamPermissions [none]
+[debug] [2026-11-18T11:07:27.852Z] >>> [apiv2][body] POST https://iam.googleapis.com/v1/projects/saloon-b77ad/serviceAccounts/saloon-b77ad@appspot.gserviceaccount.com:testIamPermissions {"permissions":["iam.serviceAccounts.actAs"]}
+[debug] [2026-11-18T11:07:35.677Z] <<< [apiv2][status] POST https://iam.googleapis.com/v1/projects/saloon-b77ad/serviceAccounts/saloon-b77ad@appspot.gserviceaccount.com:testIamPermissions 200
+[debug] [2026-11-18T11:07:35.678Z] <<< [apiv2][body] POST https://iam.googleapis.com/v1/projects/saloon-b77ad/serviceAccounts/saloon-b77ad@appspot.gserviceaccount.com:testIamPermissions {"permissions":["iam.serviceAccounts.actAs"]}
+[debug] [2026-11-18T11:07:35.679Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:35.679Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:35.679Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/saloon-b77ad [none]
+[debug] [2026-11-18T11:07:42.605Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/saloon-b77ad 200
+[debug] [2026-11-18T11:07:42.606Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/saloon-b77ad {"projectId":"saloon-b77ad","projectNumber":"970863751547","displayName":"saloon","name":"projects/saloon-b77ad","resources":{"hostingSite":"saloon-b77ad"},"state":"ACTIVE","labels":{"firebase":"enabled"},"etag":"1_ec6ec814-d4de-434a-ad31-5f41c966107e"}
+[info] 
+[info] === Deploying to 'saloon-b77ad'...
+[info] 
+[info] i  deploying firestore, functions, hosting 
+[info] i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[info] i  firestore: ensuring required API firestore.googleapis.com is enabled... 
+[debug] [2026-11-18T11:07:42.616Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:42.616Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:42.616Z] >>> [apiv2][query] GET https://firestore.googleapis.com/v1/projects/saloon-b77ad/databases/(default) [none]
+[debug] [2026-11-18T11:07:46.792Z] <<< [apiv2][status] GET https://firestore.googleapis.com/v1/projects/saloon-b77ad/databases/(default) 200
+[debug] [2026-11-18T11:07:46.792Z] <<< [apiv2][body] GET https://firestore.googleapis.com/v1/projects/saloon-b77ad/databases/(default) {"name":"projects/saloon-b77ad/databases/(default)","uid":"0bebca85-564f-4915-ad42-0a5f08e56c0b","createTime":"2026-09-23T08:42:18.571041Z","updateTime":"2026-09-23T08:42:18.571041Z","locationId":"nam5","type":"FIRESTORE_NATIVE","concurrencyMode":"PESSIMISTIC","versionRetentionPeriod":"3600s","earliestVersionTime":"2026-11-18T10:07:46.279508Z","appEngineIntegrationMode":"DISABLED","keyPrefix":"s","pointInTimeRecoveryEnablement":"POINT_IN_TIME_RECOVERY_DISABLED","deleteProtectionState":"DELETE_PROTECTION_DISABLED","databaseEdition":"STANDARD","freeTier":true,"realtimeUpdatesMode":"REALTIME_UPDATES_MODE_ENABLED","etag":"IKeKyqqwkZgDMJLWku6W+5cD"}
+[info] i  cloud.firestore: checking firestore.rules for compilation errors... 
+[debug] [2026-11-18T11:07:46.794Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:46.794Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:46.795Z] >>> [apiv2][query] POST https://firebaserules.googleapis.com/v1/projects/saloon-b77ad:test [none]
+[debug] [2026-11-18T11:07:46.795Z] >>> [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/saloon-b77ad:test [omitted]
+[debug] [2026-11-18T11:07:58.702Z] <<< [apiv2][status] POST https://firebaserules.googleapis.com/v1/projects/saloon-b77ad:test 200
+[debug] [2026-11-18T11:07:58.702Z] <<< [apiv2][body] POST https://firebaserules.googleapis.com/v1/projects/saloon-b77ad:test {}
+[info] ✔  cloud.firestore: rules file firestore.rules compiled successfully 
+[debug] [2026-11-18T11:07:58.708Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:58.708Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:07:58.708Z] >>> [apiv2][query] GET https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad [none]
+[debug] [2026-11-18T11:08:09.694Z] <<< [apiv2][status] GET https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad 200
+[debug] [2026-11-18T11:08:09.694Z] <<< [apiv2][body] GET https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad {"projectNumber":"970863751547","projectId":"saloon-b77ad","lifecycleState":"ACTIVE","name":"saloon","labels":{"firebase":"enabled","firebase-core":"disabled"},"createTime":"2026-09-23T07:50:54.054Z"}
+[info] i  functions: preparing codebase default for deployment 
+[info] i  functions: ensuring required API cloudfunctions.googleapis.com is enabled... 
+[info] i  functions: ensuring required API cloudbuild.googleapis.com is enabled... 
+[info] i  artifactregistry: ensuring required API artifactregistry.googleapis.com is enabled... 
+[debug] [2026-11-18T11:08:09.699Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:09.699Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:09.699Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/saloon-b77ad/adminSdkConfig [none]
+[debug] [2026-11-18T11:08:18.853Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/saloon-b77ad/adminSdkConfig 200
+[debug] [2026-11-18T11:08:18.854Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/saloon-b77ad/adminSdkConfig {"projectId":"saloon-b77ad","storageBucket":"saloon-b77ad.firebasestorage.app"}
+[debug] [2026-11-18T11:08:18.855Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:18.855Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:18.855Z] >>> [apiv2][query] GET https://runtimeconfig.googleapis.com/v1beta1/projects/saloon-b77ad/configs [none]
+[debug] [2026-11-18T11:08:29.003Z] <<< [apiv2][status] GET https://runtimeconfig.googleapis.com/v1beta1/projects/saloon-b77ad/configs 200
+[debug] [2026-11-18T11:08:29.004Z] <<< [apiv2][body] GET https://runtimeconfig.googleapis.com/v1beta1/projects/saloon-b77ad/configs {}
+[debug] [2026-11-18T11:08:29.009Z] Validating nodejs source
+[warn] ⚠  functions: package.json indicates an outdated version of firebase-functions. Please upgrade using npm install --save firebase-functions@latest in your functions directory. 
+[warn] ⚠  functions: Please note that there will be breaking changes when you upgrade. 
+[debug] [2026-11-18T11:08:30.491Z] > [functions] package.json contents: {
+  "name": "functions",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "shell": "npm run build && firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "main": "lib/index.js",
+  "dependencies": {
+    "axios": "^1.7.2",
+    "crypto-js": "^4.2.0",
+    "firebase-admin": "^12.1.1",
+    "firebase-functions": "^5.0.1"
+  },
+  "devDependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "typescript": "^5.4.5"
+  },
+  "private": true
+}
+[debug] [2026-11-18T11:08:30.491Z] Building nodejs source
+[info] i  functions: Loading and analyzing source code for codebase default to determine what to deploy 
+[debug] [2026-11-18T11:08:30.493Z] Could not find functions.yaml. Must use http discovery
+[debug] [2026-11-18T11:08:30.497Z] Found firebase-functions binary at '/Users/pasindu/Documents/desktop files/saloon/functions/node_modules/.bin/firebase-functions'
+[info] Serving at port 8972
+
+[debug] [2026-11-18T11:08:30.846Z] Got response from /__/functions.yaml {"endpoints":{"initiateDepositBooking":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"initiateDepositBooking"},"payhereNotifyWebhook":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"httpsTrigger":{},"entryPoint":"payhereNotifyWebhook"},"cleanExpiredHolds":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"cleanExpiredHolds"},"cancelAppointment":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"cancelAppointment"},"onAppointmentCreated":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"eventTrigger":{"eventType":"google.cloud.firestore.document.v1.created","eventFilters":{"database":"(default)","namespace":"(default)"},"eventFilterPathPatterns":{"document":"tenants/{tenantId}/appointments/{appointmentId}"},"retry":false},"entryPoint":"onAppointmentCreated"},"syncUserProfile":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"syncUserProfile"},"assignSalonOwnerRole":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"assignSalonOwnerRole"},"setUserCustomRole":{"availableMemoryMb":null,"timeoutSeconds":null,"minInstances":null,"maxInstances":null,"ingressSettings":null,"concurrency":null,"serviceAccountEmail":null,"vpc":null,"platform":"gcfv2","labels":{},"callableTrigger":{},"entryPoint":"setUserCustomRole"}},"specVersion":"v1alpha1","requiredAPIs":[],"extensions":{}}
+[debug] [2026-11-18T11:08:33.866Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:33.866Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:33.866Z] >>> [apiv2][query] GET https://cloudfunctions.googleapis.com/v1/projects/saloon-b77ad/locations/-/functions [none]
+[debug] [2026-11-18T11:08:42.612Z] <<< [apiv2][status] GET https://cloudfunctions.googleapis.com/v1/projects/saloon-b77ad/locations/-/functions 200
+[debug] [2026-11-18T11:08:42.613Z] <<< [apiv2][body] GET https://cloudfunctions.googleapis.com/v1/projects/saloon-b77ad/locations/-/functions {}
+[debug] [2026-11-18T11:08:42.614Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:42.614Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:42.614Z] >>> [apiv2][query] GET https://cloudfunctions.googleapis.com/v2/projects/saloon-b77ad/locations/-/functions filter=environment%3D%22GEN_2%22
+[debug] [2026-11-18T11:08:45.541Z] <<< [apiv2][status] GET https://cloudfunctions.googleapis.com/v2/projects/saloon-b77ad/locations/-/functions 200
+[debug] [2026-11-18T11:08:45.541Z] <<< [apiv2][body] GET https://cloudfunctions.googleapis.com/v2/projects/saloon-b77ad/locations/-/functions {"functions":[{"name":"projects/saloon-b77ad/locations/us-central1/functions/initiateDepositBooking","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"initiateDepositBooking","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"initiateDepositBooking/function-source.zip","generation":"1794833776709760"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"initiateDepositBooking/function-source.zip","generation":"1794833776709760"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/initiatedepositbooking","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/initiateDepositBooking","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"initiateDepositBooking","LOG_EXECUTION_ID":"true"},"ingressSettings":"ALLOW_ALL","uri":"https://initiatedepositbooking-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"initiatedepositbooking-00004-xix","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.519749605Z","labels":{"deployment-tool":"cli-firebase","deployment-callable":"true","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/initiateDepositBooking","createTime":"2026-11-16T06:17:41.760437644Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/setUserCustomRole","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"setUserCustomRole","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"setUserCustomRole/function-source.zip","generation":"1794833815257289"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"setUserCustomRole/function-source.zip","generation":"1794833815257289"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/setusercustomrole","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/setUserCustomRole","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"setUserCustomRole","LOG_EXECUTION_ID":"true","FUNCTION_SIGNATURE_TYPE":"http"},"ingressSettings":"ALLOW_ALL","uri":"https://setusercustomrole-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"setusercustomrole-00004-hey","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:02.767012312Z","labels":{"deployment-tool":"cli-firebase","deployment-callable":"true","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/setUserCustomRole","createTime":"2026-11-16T06:18:45.385427152Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/syncUserProfile","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"syncUserProfile","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"syncUserProfile/function-source.zip","generation":"1794833815229408"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"syncUserProfile/function-source.zip","generation":"1794833815229408"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/syncuserprofile","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/syncUserProfile","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"syncUserProfile","LOG_EXECUTION_ID":"true","FUNCTION_SIGNATURE_TYPE":"http"},"ingressSettings":"ALLOW_ALL","uri":"https://syncuserprofile-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"syncuserprofile-00004-xef","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.598717015Z","labels":{"deployment-tool":"cli-firebase","deployment-callable":"true","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/syncUserProfile","createTime":"2026-11-16T06:18:45.261444304Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/onAppointmentCreated","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"onAppointmentCreated","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"onAppointmentCreated/function-source.zip","generation":"1794833814307313"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"onAppointmentCreated/function-source.zip","generation":"1794833814307313"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/onappointmentcreated","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/onAppointmentCreated","FUNCTION_REGION":"us-central1","FUNCTION_SIGNATURE_TYPE":"cloudevent","FUNCTION_TARGET":"onAppointmentCreated","LOG_EXECUTION_ID":"true"},"ingressSettings":"ALLOW_ALL","uri":"https://onappointmentcreated-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"onappointmentcreated-00005-kiv","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"eventTrigger":{"trigger":"projects/saloon-b77ad/locations/nam5/triggers/onappointmentcreated-929925","triggerRegion":"nam5","eventType":"google.cloud.firestore.document.v1.created","eventFilters":[{"attribute":"document","value":"tenants/{tenantId}/appointments/{appointmentId}","operator":"match-path-pattern"},{"attribute":"database","value":"(default)"},{"attribute":"namespace","value":"(default)"}],"pubsubTopic":"projects/saloon-b77ad/topics/eventarc-nam5-onappointmentcreated-929925-260","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","retryPolicy":"RETRY_POLICY_DO_NOT_RETRY"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.259603084Z","labels":{"firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b","deployment-tool":"cli-firebase"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/onAppointmentCreated","createTime":"2026-11-16T06:20:07.124030777Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/payhereNotifyWebhook","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"payhereNotifyWebhook","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"payhereNotifyWebhook/function-source.zip","generation":"1794833815145763"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"payhereNotifyWebhook/function-source.zip","generation":"1794833815145763"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/payherenotifywebhook","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/payhereNotifyWebhook","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"payhereNotifyWebhook","LOG_EXECUTION_ID":"true","FUNCTION_SIGNATURE_TYPE":"http"},"ingressSettings":"ALLOW_ALL","uri":"https://payherenotifywebhook-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"payherenotifywebhook-00004-cez","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.563360534Z","labels":{"deployment-tool":"cli-firebase","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/payhereNotifyWebhook","createTime":"2026-11-16T06:18:44.370400354Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/cleanExpiredHolds","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"cleanExpiredHolds","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"cleanExpiredHolds/function-source.zip","generation":"1794833815241619"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"cleanExpiredHolds/function-source.zip","generation":"1794833815241619"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/cleanexpiredholds","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/cleanExpiredHolds","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"cleanExpiredHolds","LOG_EXECUTION_ID":"true","FUNCTION_SIGNATURE_TYPE":"http"},"ingressSettings":"ALLOW_ALL","uri":"https://cleanexpiredholds-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"cleanexpiredholds-00004-xag","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.719286841Z","labels":{"deployment-callable":"true","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b","deployment-tool":"cli-firebase"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/cleanExpiredHolds","createTime":"2026-11-16T06:18:45.145702066Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/assignSalonOwnerRole","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"assignSalonOwnerRole","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"assignSalonOwnerRole/function-source.zip","generation":"1794833815237989"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"assignSalonOwnerRole/function-source.zip","generation":"1794833815237989"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/assignsalonownerrole","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/assignSalonOwnerRole","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"assignSalonOwnerRole","LOG_EXECUTION_ID":"true","FUNCTION_SIGNATURE_TYPE":"http"},"ingressSettings":"ALLOW_ALL","uri":"https://assignsalonownerrole-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"assignsalonownerrole-00004-dab","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.705091415Z","labels":{"deployment-tool":"cli-firebase","deployment-callable":"true","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/assignSalonOwnerRole","createTime":"2026-11-16T06:18:45.352963079Z","satisfiesPzi":true},{"name":"projects/saloon-b77ad/locations/us-central1/functions/cancelAppointment","buildConfig":{"build":"projects/970863751547/locations/us-central1/builds/0a0a0bd7-1e6a-408f-b05f-6ac7a59cd7c8","runtime":"nodejs22","entryPoint":"cancelAppointment","source":{"storageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"cancelAppointment/function-source.zip","generation":"1794833815298244"}},"environmentVariables":{"GOOGLE_NODE_RUN_SCRIPTS":""},"dockerRepository":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","sourceProvenance":{"resolvedStorageSource":{"bucket":"gcf-v2-sources-970863751547-us-central1","object":"cancelAppointment/function-source.zip","generation":"1794833815298244"}},"dockerRegistry":"ARTIFACT_REGISTRY","serviceAccount":"projects/saloon-b77ad/serviceAccounts/970863751547-compute@developer.gserviceaccount.com","automaticUpdatePolicy":{}},"serviceConfig":{"service":"projects/saloon-b77ad/locations/us-central1/services/cancelappointment","timeoutSeconds":60,"environmentVariables":{"FIREBASE_CONFIG":"{\"projectId\":\"saloon-b77ad\",\"storageBucket\":\"saloon-b77ad.firebasestorage.app\"}","GCLOUD_PROJECT":"saloon-b77ad","EVENTARC_CLOUD_EVENT_SOURCE":"projects/saloon-b77ad/locations/us-central1/services/cancelAppointment","FUNCTION_REGION":"us-central1","FUNCTION_TARGET":"cancelAppointment","LOG_EXECUTION_ID":"true","FUNCTION_SIGNATURE_TYPE":"http"},"ingressSettings":"ALLOW_ALL","uri":"https://cancelappointment-qfoxizry4q-uc.a.run.app","serviceAccountEmail":"970863751547-compute@developer.gserviceaccount.com","availableMemory":"256Mi","allTrafficOnLatestRevision":true,"revision":"cancelappointment-00004-zop","maxInstanceRequestConcurrency":80,"availableCpu":"1"},"state":"ACTIVE","updateTime":"2026-11-16T12:57:01.643029237Z","labels":{"deployment-tool":"cli-firebase","deployment-callable":"true","firebase-functions-hash":"1e114203f90a95cf3848501112db10c128cdcd2b"},"environment":"GEN_2","url":"https://us-central1-saloon-b77ad.cloudfunctions.net/cancelAppointment","createTime":"2026-11-16T06:18:45.255113104Z","satisfiesPzi":true}]}
+[info] i  extensions: ensuring required API firebaseextensions.googleapis.com is enabled... 
+[debug] [2026-11-18T11:08:45.546Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-11-18T11:08:45.546Z] > authorizing via signed-in user (pasinduuthpal@gmail.com)
+[debug] [2026-11-18T11:08:45.547Z] [iam] checking project saloon-b77ad for permissions ["firebase.projects.get","firebaseextensions.instances.list"]
+[debug] [2026-11-18T11:08:45.547Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:45.547Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:45.547Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions [none]
+[debug] [2026-11-18T11:08:45.547Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions  x-goog-user-project=saloon-b77ad
+[debug] [2026-11-18T11:08:45.547Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions {"permissions":["firebase.projects.get","firebaseextensions.instances.list"]}
+[debug] [2026-11-18T11:08:57.002Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions 200
+[debug] [2026-11-18T11:08:57.003Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/saloon-b77ad:testIamPermissions {"permissions":["firebase.projects.get","firebaseextensions.instances.list"]}
+[debug] [2026-11-18T11:08:57.004Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:57.004Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:08:57.004Z] >>> [apiv2][query] GET https://firebaseextensions.googleapis.com/v1beta/projects/saloon-b77ad/instances pageSize=100&pageToken=
+[debug] [2026-11-18T11:09:05.976Z] <<< [apiv2][status] GET https://firebaseextensions.googleapis.com/v1beta/projects/saloon-b77ad/instances 200
+[debug] [2026-11-18T11:09:05.976Z] <<< [apiv2][body] GET https://firebaseextensions.googleapis.com/v1beta/projects/saloon-b77ad/instances {}
+[debug] [2026-11-18T11:09:05.979Z] Attempting to merge .env secret bindings {} into declared secrets...)}
+[debug] [2026-11-18T11:09:05.979Z] initiateDepositBooking declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] payhereNotifyWebhook declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] cleanExpiredHolds declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] cancelAppointment declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] onAppointmentCreated declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] syncUserProfile declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] assignSalonOwnerRole declared secrets: undefined
+[debug] [2026-11-18T11:09:05.979Z] setUserCustomRole declared secrets: undefined
+[info] i  functions: preparing functions directory for uploading... 
+[info] i  functions: packaged /Users/pasindu/Documents/desktop files/saloon/functions (55.29 KB) for uploading 
+[debug] [2026-11-18T11:09:06.026Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:06.026Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:06.026Z] >>> [apiv2][query] GET https://firestore.googleapis.com/v1/projects/saloon-b77ad/databases/(default) [none]
+[debug] [2026-11-18T11:09:14.848Z] <<< [apiv2][status] GET https://firestore.googleapis.com/v1/projects/saloon-b77ad/databases/(default) 200
+[debug] [2026-11-18T11:09:14.849Z] <<< [apiv2][body] GET https://firestore.googleapis.com/v1/projects/saloon-b77ad/databases/(default) {"name":"projects/saloon-b77ad/databases/(default)","uid":"0bebca85-564f-4915-ad42-0a5f08e56c0b","createTime":"2026-09-23T08:42:18.571041Z","updateTime":"2026-09-23T08:42:18.571041Z","locationId":"nam5","type":"FIRESTORE_NATIVE","concurrencyMode":"PESSIMISTIC","versionRetentionPeriod":"3600s","earliestVersionTime":"2026-11-18T10:09:14.105921Z","appEngineIntegrationMode":"DISABLED","keyPrefix":"s","pointInTimeRecoveryEnablement":"POINT_IN_TIME_RECOVERY_DISABLED","deleteProtectionState":"DELETE_PROTECTION_DISABLED","databaseEdition":"STANDARD","freeTier":true,"realtimeUpdatesMode":"REALTIME_UPDATES_MODE_ENABLED","etag":"IOfLutSwkZgDMJLWku6W+5cD"}
+[info] i  functions: ensuring required API run.googleapis.com is enabled... 
+[info] i  functions: ensuring required API eventarc.googleapis.com is enabled... 
+[info] i  functions: ensuring required API pubsub.googleapis.com is enabled... 
+[info] i  functions: ensuring required API storage.googleapis.com is enabled... 
+[info] i  functions: generating the service identity for pubsub.googleapis.com... 
+[debug] [2026-11-18T11:09:14.857Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:14.857Z] Checked if tokens are valid: true, expires at: 1795003639641
+[info] i  functions: generating the service identity for eventarc.googleapis.com... 
+[debug] [2026-11-18T11:09:14.857Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:14.857Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:14.857Z] >>> [apiv2][query] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/pubsub.googleapis.com:generateServiceIdentity [none]
+[debug] [2026-11-18T11:09:14.857Z] >>> [apiv2][(partial)header] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/pubsub.googleapis.com:generateServiceIdentity  x-goog-user-project=970863751547
+[debug] [2026-11-18T11:09:14.858Z] >>> [apiv2][body] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/pubsub.googleapis.com:generateServiceIdentity {}
+[debug] [2026-11-18T11:09:14.859Z] >>> [apiv2][query] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/eventarc.googleapis.com:generateServiceIdentity [none]
+[debug] [2026-11-18T11:09:14.859Z] >>> [apiv2][(partial)header] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/eventarc.googleapis.com:generateServiceIdentity  x-goog-user-project=970863751547
+[debug] [2026-11-18T11:09:14.859Z] >>> [apiv2][body] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/eventarc.googleapis.com:generateServiceIdentity {}
+[debug] [2026-11-18T11:09:25.955Z] <<< [apiv2][status] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/eventarc.googleapis.com:generateServiceIdentity 200
+[debug] [2026-11-18T11:09:25.956Z] <<< [apiv2][body] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/eventarc.googleapis.com:generateServiceIdentity {"name":"operations/finished.DONE_OPERATION","done":true,"response":{"@type":"type.googleapis.com/google.api.serviceusage.v1beta1.ServiceIdentity","email":"service-970863751547@gcp-sa-eventarc.iam.gserviceaccount.com","uniqueId":"101727592218842540670"}}
+[debug] [2026-11-18T11:09:26.878Z] <<< [apiv2][status] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/pubsub.googleapis.com:generateServiceIdentity 200
+[debug] [2026-11-18T11:09:26.878Z] <<< [apiv2][body] POST https://serviceusage.googleapis.com/v1beta1/projects/970863751547/services/pubsub.googleapis.com:generateServiceIdentity {"name":"operations/finished.DONE_OPERATION","done":true,"response":{"@type":"type.googleapis.com/google.api.serviceusage.v1beta1.ServiceIdentity","email":"service-970863751547@gcp-sa-pubsub.iam.gserviceaccount.com","uniqueId":"105540449050822506731"}}
+[debug] [2026-11-18T11:09:26.884Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:26.884Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:26.884Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad [none]
+[debug] [2026-11-18T11:09:36.887Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad 200
+[debug] [2026-11-18T11:09:36.888Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad {"name":"projects/saloon-b77ad/sites/saloon-b77ad","defaultUrl":"https://saloon-b77ad.web.app","appId":"1:970863751547:web:e8b7740a658822cb52cdde","type":"DEFAULT_SITE"}
+[debug] [2026-11-18T11:09:36.894Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:36.894Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:36.896Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions [none]
+[debug] [2026-11-18T11:09:36.896Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions {"status":"CREATED","labels":{"deployment-tool":"cli-firebase"}}
+[debug] [2026-11-18T11:09:39.260Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions 200
+[debug] [2026-11-18T11:09:39.260Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions {"name":"projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68","status":"CREATED","config":{},"labels":{"deployment-tool":"cli-firebase"}}
+[debug] [2026-11-18T11:09:43.503Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:43.503Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:43.504Z] >>> [apiv2][query] GET https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases pageSize=10&pageToken=
+[debug] [2026-11-18T11:09:52.453Z] <<< [apiv2][status] GET https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases 200
+[debug] [2026-11-18T11:09:52.454Z] <<< [apiv2][body] GET https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases {"releases":[{"name":"projects/saloon-b77ad/releases/cloud.firestore","rulesetName":"projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac","createTime":"2026-09-23T08:42:42.201057Z","updateTime":"2026-11-16T12:56:14.176520Z"}]}
+[debug] [2026-11-18T11:09:52.454Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:52.454Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:52.455Z] >>> [apiv2][query] GET https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac [none]
+[debug] [2026-11-18T11:09:55.294Z] <<< [apiv2][status] GET https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac 200
+[debug] [2026-11-18T11:09:55.294Z] <<< [apiv2][body] GET https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac [omitted]
+[info] i  firestore: latest version of firestore.rules already up to date, skipping upload... 
+[info] i  firestore: deploying indexes... 
+[debug] [2026-11-18T11:09:55.300Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:55.300Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:09:55.300Z] >>> [apiv2][query] GET https://cloudbilling.googleapis.com/v1/projects/saloon-b77ad/billingInfo [none]
+[debug] [2026-11-18T11:09:55.300Z] >>> [apiv2][(partial)header] GET https://cloudbilling.googleapis.com/v1/projects/saloon-b77ad/billingInfo  x-goog-user-project=saloon-b77ad
+[debug] [2026-11-18T11:10:02.707Z] <<< [apiv2][status] GET https://cloudbilling.googleapis.com/v1/projects/saloon-b77ad/billingInfo 200
+[debug] [2026-11-18T11:10:02.707Z] <<< [apiv2][body] GET https://cloudbilling.googleapis.com/v1/projects/saloon-b77ad/billingInfo {"name":"projects/saloon-b77ad/billingInfo","projectId":"saloon-b77ad","billingAccountName":"billingAccounts/017B77-7854BA-A3DF5E","billingEnabled":true}
+[info] i  hosting[saloon-b77ad]: beginning deploy... 
+[info] i  hosting[saloon-b77ad]: found 5 files in dist 
+[debug] [2026-11-18T11:10:02.736Z] [hosting] uploading with 200 concurrency
+[debug] [2026-11-18T11:10:02.771Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:02.771Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:02.772Z] [hosting] hash cache [ZGlzdA] stored for 5 files
+[debug] [2026-11-18T11:10:02.772Z] [hosting][hash queue][FINAL] {"max":27,"min":2,"avg":9.4,"active":0,"complete":5,"success":5,"errored":0,"retried":0,"total":5,"elapsed":30}
+[debug] [2026-11-18T11:10:02.772Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68:populateFiles [none]
+[debug] [2026-11-18T11:10:02.772Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68:populateFiles {"files":{"/firebase-messaging-sw.js":"cec9190356e198f66f4934bb3b7f902512289f9be1144a551e637702a21bfa0a","/index.html":"fa79082fe0309431f1c5c4a9990971fce351887ed3ee3279ae8d813e0e84ff4e","/assets/index-GFMLPEe5.css":"8c700397b96989dc62a6ad9801f8e90a0a9248657409c17af45e376b11a46d1b","/images/salon-tharunya-logo.jpg":"c1988ecbe84122ecca60516a078ff0b2cad1df6659de2a757330713fc2bbcfdb","/assets/index-BEwpHqEU.js":"fea1c311717f99791190a673b57b3d73b174f5c2282684cacb5b214b374aadc0"}}
+[debug] [2026-11-18T11:10:11.134Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68:populateFiles 200
+[debug] [2026-11-18T11:10:11.135Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68:populateFiles {"uploadRequiredHashes":["fea1c311717f99791190a673b57b3d73b174f5c2282684cacb5b214b374aadc0","fa79082fe0309431f1c5c4a9990971fce351887ed3ee3279ae8d813e0e84ff4e","8c700397b96989dc62a6ad9801f8e90a0a9248657409c17af45e376b11a46d1b"],"uploadUrl":"https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files"}
+[debug] [2026-11-18T11:10:11.136Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:11.137Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:11.137Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:11.137Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:11.137Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:11.138Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:11.138Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fea1c311717f99791190a673b57b3d73b174f5c2282684cacb5b214b374aadc0 [none]
+[debug] [2026-11-18T11:10:11.138Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fea1c311717f99791190a673b57b3d73b174f5c2282684cacb5b214b374aadc0 [stream]
+[debug] [2026-11-18T11:10:11.140Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fa79082fe0309431f1c5c4a9990971fce351887ed3ee3279ae8d813e0e84ff4e [none]
+[debug] [2026-11-18T11:10:11.140Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fa79082fe0309431f1c5c4a9990971fce351887ed3ee3279ae8d813e0e84ff4e [stream]
+[debug] [2026-11-18T11:10:11.140Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/8c700397b96989dc62a6ad9801f8e90a0a9248657409c17af45e376b11a46d1b [none]
+[debug] [2026-11-18T11:10:11.140Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/8c700397b96989dc62a6ad9801f8e90a0a9248657409c17af45e376b11a46d1b [stream]
+[debug] [2026-11-18T11:10:11.144Z] [hosting][populate queue][FINAL] {"max":8367,"min":8367,"avg":8367,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":8373}
+[debug] [2026-11-18T11:10:11.144Z] [hosting] uploads queued: 3
+[debug] [2026-11-18T11:10:21.165Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/8c700397b96989dc62a6ad9801f8e90a0a9248657409c17af45e376b11a46d1b 200
+[debug] [2026-11-18T11:10:21.166Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/8c700397b96989dc62a6ad9801f8e90a0a9248657409c17af45e376b11a46d1b [stream]
+[debug] [2026-11-18T11:10:21.167Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fa79082fe0309431f1c5c4a9990971fce351887ed3ee3279ae8d813e0e84ff4e 200
+[debug] [2026-11-18T11:10:21.167Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fa79082fe0309431f1c5c4a9990971fce351887ed3ee3279ae8d813e0e84ff4e [stream]
+[debug] [2026-11-18T11:10:29.717Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fea1c311717f99791190a673b57b3d73b174f5c2282684cacb5b214b374aadc0 200
+[debug] [2026-11-18T11:10:29.717Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/saloon-b77ad/versions/7f177e2218319a68/files/fea1c311717f99791190a673b57b3d73b174f5c2282684cacb5b214b374aadc0 [stream]
+[debug] [2026-11-18T11:10:29.717Z] [hosting][upload queue][FINAL] {"max":18582,"min":10029,"avg":12880.333333333334,"active":0,"complete":3,"success":3,"errored":0,"retried":0,"total":3,"elapsed":18582}
+[info] ✔  hosting[saloon-b77ad]: file upload complete 
+[debug] [2026-11-18T11:10:29.719Z] [hosting] deploy completed after 27006ms
+[debug] [2026-11-18T11:10:29.720Z] [rules] releasing cloud.firestore with ruleset projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac
+[debug] [2026-11-18T11:10:29.720Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:29.720Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:29.721Z] >>> [apiv2][query] PATCH https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases/cloud.firestore [none]
+[debug] [2026-11-18T11:10:29.721Z] >>> [apiv2][body] PATCH https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases/cloud.firestore {"release":{"name":"projects/saloon-b77ad/releases/cloud.firestore","rulesetName":"projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac"}}
+[debug] [2026-11-18T11:10:36.409Z] <<< [apiv2][status] PATCH https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases/cloud.firestore 200
+[debug] [2026-11-18T11:10:36.410Z] <<< [apiv2][body] PATCH https://firebaserules.googleapis.com/v1/projects/saloon-b77ad/releases/cloud.firestore {"name":"projects/saloon-b77ad/releases/cloud.firestore","rulesetName":"projects/saloon-b77ad/rulesets/ed074568-4162-4004-8170-720ef5f08aac","createTime":"2026-09-23T08:42:42.201057Z","updateTime":"2026-11-18T11:10:36.214339Z"}
+[debug] [2026-11-18T11:10:36.410Z] [rules] updated release projects/saloon-b77ad/releases/cloud.firestore
+[info] ✔  firestore: released rules firestore.rules to cloud.firestore 
+[info] i  functions: Skipping the deploy of unchanged functions. 
+[info] ✔  functions[initiateDepositBooking(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[payhereNotifyWebhook(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[cleanExpiredHolds(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[cancelAppointment(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[onAppointmentCreated(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[syncUserProfile(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[assignSalonOwnerRole(us-central1)] Skipped (No changes detected) 
+[info] ✔  functions[setUserCustomRole(us-central1)] Skipped (No changes detected) 
+[debug] [2026-11-18T11:10:36.425Z] Total Function Deployment time: 2
+[debug] [2026-11-18T11:10:36.425Z] 0 Functions Deployed
+[debug] [2026-11-18T11:10:36.425Z] 0 Functions Errored
+[debug] [2026-11-18T11:10:36.425Z] 0 Function Deployments Aborted
+[debug] [2026-11-18T11:10:36.425Z] Average Function Deployment time: NaN
+[debug] [2026-11-18T11:10:38.109Z] Not printing URL for HTTPS function. Typically this means it didn't match a filter or we failed deployment
+[debug] [2026-11-18T11:10:38.111Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:38.111Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:38.112Z] >>> [apiv2][query] GET https://artifactregistry.googleapis.com/v1/projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts [none]
+[debug] [2026-11-18T11:10:43.394Z] <<< [apiv2][status] GET https://artifactregistry.googleapis.com/v1/projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts 200
+[debug] [2026-11-18T11:10:43.394Z] <<< [apiv2][body] GET https://artifactregistry.googleapis.com/v1/projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts {"name":"projects/saloon-b77ad/locations/us-central1/repositories/gcf-artifacts","format":"DOCKER","description":"This repository is created and used by Cloud Functions for storing function docker images.","labels":{"goog-managed-by":"cloudfunctions"},"createTime":"2026-11-16T06:17:50.946395Z","updateTime":"2026-11-17T16:38:45.558790Z","mode":"STANDARD_REPOSITORY","cleanupPolicies":{"firebase-functions-cleanup":{"id":"firebase-functions-cleanup","action":"DELETE","condition":{"tagState":"ANY","olderThan":"86400s"}}},"vulnerabilityScanningConfig":{"lastEnableTime":"2026-11-16T06:17:41.963904394Z","enablementState":"SCANNING_DISABLED","enablementStateReason":"API containerscanning.googleapis.com is not enabled."},"satisfiesPzi":true,"registryUri":"us-central1-docker.pkg.dev/saloon-b77ad/gcf-artifacts"}
+[debug] [2026-11-18T11:10:43.395Z] [
+  {
+    "config": {
+      "public": "dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ],
+      "site": "saloon-b77ad"
+    },
+    "version": "projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68"
+  }
+]
+[info] i  hosting[saloon-b77ad]: finalizing version... 
+[debug] [2026-11-18T11:10:43.397Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:43.397Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:43.397Z] >>> [apiv2][query] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68 updateMask=status%2Cconfig
+[debug] [2026-11-18T11:10:43.397Z] >>> [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68 {"status":"FINALIZED","config":{"rewrites":[{"glob":"**","path":"/index.html"}]}}
+[debug] [2026-11-18T11:10:47.549Z] <<< [apiv2][status] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68 200
+[debug] [2026-11-18T11:10:47.549Z] <<< [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68 {"name":"projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68","status":"FINALIZED","config":{"rewrites":[{"glob":"**","path":"/index.html"}]},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-11-18T11:09:37.618860Z","createUser":{"email":"pasinduuthpal@gmail.com"},"finalizeTime":"2026-11-18T11:10:46.734182Z","finalizeUser":{"email":"pasinduuthpal@gmail.com"}}
+[debug] [2026-11-18T11:10:47.549Z] [hosting] finalized version for saloon-b77ad:[object Object]
+[info] ✔  hosting[saloon-b77ad]: version finalized 
+[info] i  hosting[saloon-b77ad]: releasing new version... 
+[debug] [2026-11-18T11:10:47.550Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:47.550Z] Checked if tokens are valid: true, expires at: 1795003639641
+[debug] [2026-11-18T11:10:47.550Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/channels/live/releases versionName=projects%2Fsaloon-b77ad%2Fsites%2Fsaloon-b77ad%2Fversions%2F7f177e2218319a68
+[debug] [2026-11-18T11:10:47.550Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/channels/live/releases {}
+[debug] [2026-11-18T11:10:49.984Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/channels/live/releases 200
+[debug] [2026-11-18T11:10:49.985Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/saloon-b77ad/sites/saloon-b77ad/channels/live/releases {"name":"projects/saloon-b77ad/sites/saloon-b77ad/channels/live/releases/1795000247869000","version":{"name":"projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68","status":"FINALIZED","config":{"rewrites":[{"glob":"**","path":"/index.html"}]},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-11-18T11:09:37.618860Z","createUser":{"email":"pasinduuthpal@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocJSBhFiI8gsnsmM16ycIQKX9j_uNYyZyB-J2OHLtbxI-JKCBMeE"},"finalizeTime":"2026-11-18T11:10:46.734182Z","finalizeUser":{"email":"pasinduuthpal@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocJSBhFiI8gsnsmM16ycIQKX9j_uNYyZyB-J2OHLtbxI-JKCBMeE"}},"type":"DEPLOY","releaseTime":"2026-11-18T11:10:47.869Z","releaseUser":{"email":"pasinduuthpal@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocJSBhFiI8gsnsmM16ycIQKX9j_uNYyZyB-J2OHLtbxI-JKCBMeE"}}
+[debug] [2026-11-18T11:10:49.985Z] [hosting] release: {"name":"projects/saloon-b77ad/sites/saloon-b77ad/channels/live/releases/1795000247869000","version":{"name":"projects/saloon-b77ad/sites/saloon-b77ad/versions/7f177e2218319a68","status":"FINALIZED","config":{"rewrites":[{"glob":"**","path":"/index.html"}]},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-11-18T11:09:37.618860Z","createUser":{"email":"pasinduuthpal@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocJSBhFiI8gsnsmM16ycIQKX9j_uNYyZyB-J2OHLtbxI-JKCBMeE"},"finalizeTime":"2026-11-18T11:10:46.734182Z","finalizeUser":{"email":"pasinduuthpal@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocJSBhFiI8gsnsmM16ycIQKX9j_uNYyZyB-J2OHLtbxI-JKCBMeE"}},"type":"DEPLOY","releaseTime":"2026-11-18T11:10:47.869Z","releaseUser":{"email":"pasinduuthpal@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocJSBhFiI8gsnsmM16ycIQKX9j_uNYyZyB-J2OHLtbxI-JKCBMeE"}}
+[info] ✔  hosting[saloon-b77ad]: release complete 
+[info] 
+[info] ✔  Deploy complete! 
+[info] 
+[info] Project Console: https://console.firebase.google.com/project/saloon-b77ad/overview
+[info] Hosting URL: https://saloon-b77ad.web.app
+[debug] [2026-11-18T11:10:58.088Z] Error: Timed out.
+    at Timeout.<anonymous> (/opt/homebrew/lib/node_modules/firebase-tools/lib/utils.js:298:49)
+    at listOnTimeout (node:internal/timers:605:17)
+    at process.processTimers (node:internal/timers:541:7)
+[error] 
+[error] Error: An unexpected error has occurred.
