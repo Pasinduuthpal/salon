@@ -31,9 +31,53 @@ import {
   setDoc,
   deleteDoc,
   query, 
-  orderBy 
+  orderBy,
+  Timestamp
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
+
+/**
+ * Recursively converts Firestore Timestamp objects to ISO 8601 strings so that
+ * all date fields in documents written by Cloud Functions (which use
+ * admin.firestore.Timestamp) are normalised to plain strings before being stored
+ * in the local in-memory/localStorage state.
+ *
+ * Without this, fields like `startTime`, `endTime`, `createdAt`, `expiresAt`, and
+ * `updatedAt` arrive as `{seconds: N, nanoseconds: N}` objects, breaking every
+ * `new Date(field)` call and causing slot-availability checks, conflict detection,
+ * and the last-write-wins merge logic to silently malfunction.
+ */
+function normalizeFirestoreTimestamps<T extends object>(obj: T): T {
+  if (obj === null || typeof obj !== 'object') return obj;
+
+  // Firestore Timestamp duck-type: has seconds (number) and nanoseconds (number)
+  const maybeTs = obj as any;
+  if (
+    typeof maybeTs.seconds === 'number' &&
+    typeof maybeTs.nanoseconds === 'number'
+  ) {
+    // Convert to ISO string via the SDK Timestamp helper when available,
+    // otherwise reconstruct from seconds + nanoseconds.
+    try {
+      const ts = new Timestamp(maybeTs.seconds, maybeTs.nanoseconds);
+      return ts.toDate().toISOString() as unknown as T;
+    } catch {
+      return new Date(maybeTs.seconds * 1000 + maybeTs.nanoseconds / 1e6)
+        .toISOString() as unknown as T;
+    }
+  }
+
+  // Recurse into plain objects and arrays
+  if (Array.isArray(obj)) {
+    return (obj as any[]).map((item) => normalizeFirestoreTimestamps(item)) as unknown as T;
+  }
+
+  const result: any = {};
+  for (const key of Object.keys(obj)) {
+    result[key] = normalizeFirestoreTimestamps((obj as any)[key]);
+  }
+  return result as T;
+}
 
 // Local Storage Keys (v5 for Official Salon Tharunya & Academy Menu + Multi-Tenancy)
 const STORAGE_TENANTS_KEY = 'tharunya_salon_tenants_v5_official';
@@ -125,7 +169,7 @@ class BookingService {
         if (!snapshot.empty) {
           let hasChanges = false;
           snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as Tenant;
+            const data = normalizeFirestoreTimestamps(docSnap.data()) as Tenant;
             let tenantObj: Tenant = { ...data, id: docSnap.id };
 
             // Apply schema migration to remote tenant data
@@ -169,7 +213,7 @@ class BookingService {
       const payoutsCol = collection(db, 'payouts');
       onSnapshot(payoutsCol, (snapshot) => {
         snapshot.docChanges().forEach((change) => {
-          const payout = { ...change.doc.data(), id: change.doc.id } as PlatformPayoutRecord;
+          const payout = normalizeFirestoreTimestamps({ ...change.doc.data(), id: change.doc.id }) as PlatformPayoutRecord;
           const idx = this.payouts.findIndex((p) => p.id === payout.id);
           if (change.type === 'added' || change.type === 'modified') {
             if (idx >= 0) {
@@ -210,7 +254,7 @@ class BookingService {
     try {
       const col = collection(db, `tenants/${tenantId}/${subcollection}`);
       onSnapshot(col, (snapshot) => {
-        const items: T[] = snapshot.docs.map((d) => ({ ...d.data(), id: d.id } as T));
+        const items: T[] = snapshot.docs.map((d) => normalizeFirestoreTimestamps({ ...d.data(), id: d.id } as T));
         if (items.length > 0) {
           onData(items);
           this.saveState();
@@ -230,7 +274,7 @@ class BookingService {
       const unsub = onSnapshot(apptsCol, (snapshot) => {
         let hasChanges = false;
         snapshot.docChanges().forEach((change) => {
-          const remoteAppt = { ...change.doc.data(), id: change.doc.id } as Appointment;
+          const remoteAppt = normalizeFirestoreTimestamps({ ...change.doc.data(), id: change.doc.id }) as Appointment;
           const idx = this.appointments.findIndex((a) => a.id === remoteAppt.id);
 
           if (change.type === 'added' || change.type === 'modified') {

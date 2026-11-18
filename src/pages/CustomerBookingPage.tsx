@@ -38,6 +38,7 @@ export const CustomerBookingPage: React.FC = () => {
   const [services, setServices] = useState<Service[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [activeCategoryKey, setActiveCategoryKey] = useState<string>('all');
+  const [isLoading, setIsLoading] = useState(true);
 
   // Modal control
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -59,6 +60,7 @@ export const CustomerBookingPage: React.FC = () => {
       const active = bookingService.getActiveTenant();
       setCurrentTenant(active);
     }
+    setIsLoading(false);
   }, [salonSlug]);
 
   // Load services and staff for active tenant
@@ -71,6 +73,7 @@ export const CustomerBookingPage: React.FC = () => {
     };
 
     refreshData();
+    setIsLoading(false);
     const unsub = bookingService.subscribe(refreshData);
     return () => unsub();
   }, [currentTenant.id]);
@@ -83,6 +86,23 @@ export const CustomerBookingPage: React.FC = () => {
 
   const currentCategory = FOCUSED_CATEGORIES.find((c) => c.key === activeCategoryKey) || FOCUSED_CATEGORIES[0];
   const filteredServices = services.filter(currentCategory.filterFn);
+
+  // Loading skeleton
+  if (isLoading) {
+    return (
+      <div className="min-h-[calc(100vh-70px)] flex flex-col items-center justify-center pt-20 pb-24 space-y-6 animate-fade-in">
+        <div className="w-16 h-16 rounded-full border-4 border-salon-800 border-t-gold-500 animate-spin mx-auto mb-4" />
+        <p className="text-sm text-salon-400 font-medium animate-pulse-subtle">Loading salon experience...</p>
+        <div className="w-full max-w-md space-y-3">
+          <div className="h-4 bg-salon-800/50 rounded w-3/4" />
+          <div className="h-3 bg-salon-800/50 rounded w-1/2" />
+          <div className="h-4 bg-salon-800/50 rounded w-full" />
+          <div className="h-3 bg-salon-800/50 rounded w-2/3" />
+          <div className="h-4 bg-salon-800/50 rounded w-full" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[calc(100vh-70px)] space-y-12 pb-24 sm:pb-20 animate-fade-in">
