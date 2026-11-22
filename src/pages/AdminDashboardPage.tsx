@@ -101,8 +101,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [notificationToast, setNotificationToast] = useState<string | null>(null);
 
-  // Load state & subscribe
-  const loadData = () => {
+  // Load state & subscribe (Cloud-first)
+  const loadData = async () => {
     const allTenants = bookingService.getTenants();
     setTenants(allTenants);
 
@@ -117,9 +117,22 @@ export const AdminDashboardPage: React.FC = () => {
     setBranchName(currentT.bankDetails?.branchName || 'Minuwangoda Branch');
     setBankInstructions(currentT.bankDetails?.instructions || 'Please transfer your advance deposit within 2 hours of booking. State your Booking Reference Number in remarks.');
 
-    setAppointments(bookingService.getAppointments(currentT.id));
-    setServices(bookingService.getAllServices(currentT.id));
-    setStaff(bookingService.getAllStaff(currentT.id));
+    // Cloud-first: fetch from Firestore, fall back to local cache
+    const [appts, svcs, staff] = await Promise.allSettled([
+      bookingService.fetchAppointmentsFromFirestore(currentT.id),
+      bookingService.fetchServicesFromFirestore(currentT.id),
+      bookingService.fetchStaffFromFirestore(currentT.id),
+    ]);
+
+    if (appts.status === 'fulfilled') setAppointments(appts.value);
+    else setAppointments(bookingService.getAppointments(currentT.id));
+
+    if (svcs.status === 'fulfilled') setServices(svcs.value);
+    else setServices(bookingService.getAllServices(currentT.id));
+
+    if (staff.status === 'fulfilled') setStaff(staff.value);
+    else setStaff(bookingService.getAllStaff(currentT.id));
+
     setSlotLocks(bookingService.getSlotLocks(currentT.id));
     setPayouts(bookingService.getPayoutHistory(currentT.id));
   };
@@ -130,9 +143,9 @@ export const AdminDashboardPage: React.FC = () => {
     return () => unsub();
   }, []);
 
-  const handleSwitchTenant = (tenantId: string) => {
+  const handleSwitchTenant = async (tenantId: string) => {
     bookingService.setActiveTenant(tenantId);
-    loadData();
+    await loadData();
     showToast(`Switched salon to ${bookingService.getTenantById(tenantId)?.name}`);
   };
 

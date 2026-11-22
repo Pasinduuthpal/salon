@@ -74,7 +74,7 @@ const makeTenant = (overrides: Partial<Tenant> = {}): Tenant => ({
 // UTC helper: Nov 23 2026 is a Monday. 4:30 AM UTC = 10:00 AM Asia/Colombo.
 const MONDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 23, 4, 30, 0)); // 10:00 AM Colombo
 const MONDAY_8PM_COLOMBO = new Date(Date.UTC(2026, 10, 23, 14, 30, 0)); // 8:00 PM Colombo (after hours)
-const SATURDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 21, 4, 30, 0)); // 10:00 AM Colombo Saturday (closed)
+const SATURDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 28, 4, 30, 0)); // 10:00 AM Colombo Saturday (closed) - future date
 
 describe('BookingService', () => {
   beforeEach(() => {

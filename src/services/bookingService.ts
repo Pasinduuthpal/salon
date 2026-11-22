@@ -26,9 +26,11 @@ import {
 import { isFirebaseConfigured, db, functions } from '../firebase/config';
 import {
   collection,
+  collectionGroup,
   doc,
-  onSnapshot,
+  getDoc,
   getDocs,
+  onSnapshot,
   setDoc,
   deleteDoc,
   query,
@@ -659,6 +661,31 @@ class BookingService {
     return this.services.filter((s) => !s.tenantId || s.tenantId === targetTenant);
   }
 
+  /**
+   * Cloud-first: Fetch services directly from Firestore.
+   */
+  public async fetchServicesFromFirestore(tenantId?: string): Promise<Service[]> {
+    const targetTenant = tenantId || this.activeTenantId;
+    if (!db) {
+      return this.getAllServices(targetTenant);
+    }
+    try {
+      const svcsCol = collection(db, `tenants/${targetTenant}/services`);
+      const snapshot = await getDocs(svcsCol);
+      const services: Service[] = snapshot.docs.map((d) =>
+        normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as Service
+      );
+      // Update local cache
+      this.services = services;
+      this.saveState();
+      this.notifyListeners();
+      return services;
+    } catch (err: any) {
+      console.warn('Firestore services fetch failed, using local cache:', err.message);
+      return this.getAllServices(targetTenant);
+    }
+  }
+
   public getServicesPaginated(
     tenantId?: string,
     page: number = 1,
@@ -729,6 +756,31 @@ class BookingService {
   public getAllStaff(tenantId?: string): StaffMember[] {
     const targetTenant = tenantId || this.activeTenantId;
     return this.staff.filter((st) => !st.tenantId || st.tenantId === targetTenant);
+  }
+
+  /**
+   * Cloud-first: Fetch staff directly from Firestore.
+   */
+  public async fetchStaffFromFirestore(tenantId?: string): Promise<StaffMember[]> {
+    const targetTenant = tenantId || this.activeTenantId;
+    if (!db) {
+      return this.getAllStaff(targetTenant);
+    }
+    try {
+      const staffCol = collection(db, `tenants/${targetTenant}/staff`);
+      const snapshot = await getDocs(staffCol);
+      const staff: StaffMember[] = snapshot.docs.map((d) =>
+        normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as StaffMember
+      );
+      // Update local cache
+      this.staff = staff;
+      this.saveState();
+      this.notifyListeners();
+      return staff;
+    } catch (err: any) {
+      console.warn('Firestore staff fetch failed, using local cache:', err.message);
+      return this.getAllStaff(targetTenant);
+    }
   }
 
   public getStaffPaginated(
@@ -830,6 +882,33 @@ class BookingService {
       totalPages,
       hasMore: page < totalPages,
     };
+  }
+
+  /**
+   * Cloud-first: Fetch customers directly from Firestore.
+   */
+  public async fetchCustomersFromFirestore(tenantId?: string, includeAllForSuperAdmin: boolean = false): Promise<Customer[]> {
+    const targetTenant = tenantId || this.activeTenantId;
+    if (!db) {
+      return this.getCustomers(targetTenant, includeAllForSuperAdmin);
+    }
+    try {
+      const queryConstraint = includeAllForSuperAdmin
+        ? query(collectionGroup(db, 'customers'), orderBy('createdAt', 'desc'))
+        : query(collection(db, `tenants/${targetTenant}/customers`), orderBy('createdAt', 'desc'));
+      const snapshot = await getDocs(queryConstraint);
+      const customers: Customer[] = snapshot.docs.map((d) =>
+        normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as Customer
+      );
+      // Update local cache
+      this.customers = customers;
+      this.saveState();
+      this.notifyListeners();
+      return customers;
+    } catch (err: any) {
+      console.warn('Firestore customers fetch failed, using local cache:', err.message);
+      return this.getCustomers(targetTenant, includeAllForSuperAdmin);
+    }
   }
 
   public getCustomerById(id: string, tenantId?: string): Customer | undefined {
@@ -1133,6 +1212,60 @@ class BookingService {
     return this.appointments
       .filter((a) => !a.tenantId || a.tenantId === targetTenant)
       .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  }
+
+  /**
+   * Cloud-first: Fetch appointments directly from Firestore.
+   * Falls back to local cache if Firestore is unavailable.
+   */
+  public async fetchAppointmentsFromFirestore(tenantId?: string): Promise<Appointment[]> {
+    const targetTenant = tenantId || this.activeTenantId;
+    if (!db) {
+      return this.getAppointments(targetTenant);
+    }
+    try {
+      const apptsCol = collection(db, `tenants/${targetTenant}/appointments`);
+      const q = query(apptsCol, orderBy('startTime', 'desc'));
+      const snapshot = await getDocs(q);
+      const appointments: Appointment[] = snapshot.docs.map((d) => {
+        const data = normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as Appointment;
+        return normalizeAppointment(data);
+      });
+      // Update local cache
+      this.appointments = appointments;
+      this.saveState();
+      this.notifyListeners();
+      return appointments;
+    } catch (err: any) {
+      console.warn('Firestore appointments fetch failed, using local cache:', err.message);
+      return this.getAppointments(targetTenant);
+    }
+  }
+
+  /**
+   * Cloud-first: Fetch all system appointments (for super admin).
+   */
+  public async fetchAllAppointmentsFromFirestore(): Promise<Appointment[]> {
+    if (!db) {
+      return this.getAllSystemAppointments();
+    }
+    try {
+      // Collection group query across all tenants
+      const q = query(collectionGroup(db, 'appointments'), orderBy('startTime', 'desc'));
+      const snapshot = await getDocs(q);
+      const appointments: Appointment[] = snapshot.docs.map((d) => {
+        const data = normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as Appointment;
+        return normalizeAppointment(data);
+      });
+      // Update local cache
+      this.appointments = appointments;
+      this.saveState();
+      this.notifyListeners();
+      return appointments;
+    } catch (err: any) {
+      console.warn('Firestore all appointments fetch failed, using local cache:', err.message);
+      return this.getAllSystemAppointments();
+    }
   }
 
   public getAppointmentsPaginated(

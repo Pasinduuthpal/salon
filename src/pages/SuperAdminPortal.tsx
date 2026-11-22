@@ -44,11 +44,21 @@ export const SuperAdminPortal: React.FC = () => {
   const [showAssignOwnerModal, setShowAssignOwnerModal] = useState(false);
   const [selectedTenantForOwner, setSelectedTenantForOwner] = useState<Tenant | null>(null);
 
-  const loadData = () => {
+  const loadData = async () => {
     setTenants(bookingService.getTenants());
     setPayouts(bookingService.getPayoutHistory());
-    setAppointments(bookingService.getAllSystemAppointments());
-    setCustomers(bookingService.getCustomers(undefined, true)); // true = include all for super admin
+
+    // Cloud-first: fetch from Firestore, fall back to local cache
+    const [appts, custs] = await Promise.allSettled([
+      bookingService.fetchAllAppointmentsFromFirestore(),
+      bookingService.fetchCustomersFromFirestore(undefined, true),
+    ]);
+
+    if (appts.status === 'fulfilled') setAppointments(appts.value);
+    else setAppointments(bookingService.getAllSystemAppointments());
+
+    if (custs.status === 'fulfilled') setCustomers(custs.value);
+    else setCustomers(bookingService.getCustomers(undefined, true));
   };
 
   useEffect(() => {

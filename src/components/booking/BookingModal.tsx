@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Service, StaffMember, TimeSlot, ReservationResult, Tenant } from '../../types';
 import { bookingService } from '../../services/bookingService';
+import { useAuth } from '../../context/AuthContext';
 import {
   X,
   Sparkles,
@@ -77,6 +78,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   // Inline phone validation state
   const [phoneError, setPhoneError] = useState<string | null>(null);
+
+  // Google Auth integration
+  const { user: authUser, loginWithGoogle } = useAuth();
+  const [googleUserLoaded, setGoogleUserLoaded] = useState(false);
+
+  // Pre-fill form from Google user on mount / when auth user changes
+  useEffect(() => {
+    if (authUser && !googleUserLoaded) {
+      setCustomerName(authUser.displayName || '');
+      setCustomerEmail(authUser.email || '');
+      setGoogleUserLoaded(true);
+    }
+  }, [authUser, googleUserLoaded]);
+
+  const handleGoogleLogin = async () => {
+    try {
+      await loginWithGoogle();
+    } catch (err: any) {
+      setErrorMsg('Google sign-in failed. Please try again or enter details manually.');
+    }
+  };
 
   // Transition state for sliding wizard
   const [prevStep, setPrevStep] = useState<number | null>(null);
@@ -662,7 +684,42 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             ) : (
               <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-300 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                <div>
+          <div>
+            {/* Google Sign-In Option */}
+            {authUser ? (
+              <div className="flex items-center gap-2 mb-3 p-3 rounded-xl bg-salon-800/50 border border-salon-700/50">
+              <div className="w-5 h-5 rounded-full bg-red-500 flex items-center justify-center text-white text-xs font-bold">
+                G
+              </div>
+                <span className="text-xs text-salon-300 font-medium">
+                  Signed in as <span className="text-slate-100 font-semibold">{authUser.displayName || authUser.email}</span>
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={isSubmitting || isProcessingPayment}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl border-2 border-salon-700 bg-salon-950 text-slate-300 text-xs font-semibold hover:bg-salon-800 hover:border-gold-500/50 hover:text-gold-400 transition-all disabled:opacity-50"
+              >
+                <span className="w-5 h-5">
+                  <svg viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66v-3.57h-3.57c-.26.52-.66.98-1.2 1.25z"/>
+                    <path fill="#FBBC05" d="M12 5.26c1.37 0 2.53.26 3.66.73v3.09h-5.92v-3.09c.27-.09.55-.15.83-.15z"/>
+                    <path fill="#EA4335" d="M12 23c2.97 0 5.46-.98 7.28-2.66v-3.57h-3.57c-.26.52-.66.98-1.2 1.25z"/>
+                    <path fill="#4285F4" d="M5.84 14.29c-.26-.78-.42-1.64-.42-2.58s.16-1.8.42-2.58H2.25v2.77h3.57c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66v-3.57h-3.57c-.26.52-.66.98-1.2 1.25z"/>
+                    <path fill="#FBBC05" d="M12 5.26c1.37 0 2.53.26 3.66.73v3.09h-5.92v-3.09c.27-.09.55-.15.83-.15z"/>
+                    <path fill="#EA4335" d="M12 23c2.97 0 5.46-.98 7.28-2.66v-3.57h-3.57c-.26.52-.66.98-1.2 1.25z"/>
+                  </svg>
+                </span>
+                Continue with Google
+              </button>
+            )}
+          </div>
+
+          <div>
                   <span className="font-bold block">Direct Counter Reservation</span>
                   <span className="text-[11px] text-salon-400">No advance payment required. Settle the full fee of LKR {selectedService.price.toLocaleString()} at the salon.</span>
                 </div>
