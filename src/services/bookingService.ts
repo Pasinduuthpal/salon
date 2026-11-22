@@ -12,7 +12,8 @@ import {
   AdvancePaymentStatus,
   PlatformPayoutRecord,
   Customer,
-  PaginatedResult
+  PaginatedResult,
+  BookingChannel
 } from '../types';
 import {
   INITIAL_TENANTS,
@@ -56,14 +57,16 @@ function normalizeAppointment(raw: Appointment): Appointment {
   }
   return appt;
 }
- * all date fields in documents written by Cloud Functions(which use
-  * admin.firestore.Timestamp) are normalised to plain strings before being stored
-    * in the local in -memory / localStorage state.
+
+/**
+ * Normalises Firestore Timestamp objects (written by Cloud Functions using
+ * admin.firestore.Timestamp) into plain ISO strings, so that all date fields
+ * in documents are normalised before being stored in local state.
  *
- * Without this, fields like`startTime`, `endTime`, `createdAt`, `expiresAt`, and
-  * `updatedAt` arrive as `{seconds: N, nanoseconds: N}` objects, breaking every
-    * `new Date(field)` call and causing slot - availability checks, conflict detection,
- * and the last - write - wins merge logic to silently malfunction.
+ * Without this, fields like `startTime`, `endTime`, `createdAt`, `expiresAt`, and
+ * `updatedAt` arrive as `{seconds: N, nanoseconds: N}` objects, breaking every
+ * `new Date(field)` call and causing slot-availability checks, conflict detection,
+ * and the last-write-wins merge logic to silently malfunction.
  */
 function normalizeFirestoreTimestamps<T extends object>(obj: T): T {
   if (obj === null || typeof obj !== 'object') return obj;
@@ -1192,7 +1195,7 @@ class BookingService {
         });
 
         const resData = response.data;
-        return {
+        const result = {
           success: true,
           confirmationId: resData.confirmationId || resData.appointmentId,
           appointmentId: resData.appointmentId,
@@ -1215,6 +1218,64 @@ class BookingService {
             appointmentId: resData.appointmentId,
           } : undefined,
         };
+
+        // Update local state so the appointment appears immediately in the salon
+        // owner's dashboard without waiting for the Firestore onSnapshot listener.
+        try {
+          const service = this.getServiceById(payload.serviceId, tenantId) || { id: payload.serviceId, name: payload.serviceId, price: 0, durationMinutes: 30 };
+          const staffMember = this.getStaffById(payload.staffId, tenantId);
+          const staffName = staffMember?.name || 'Master Specialist';
+          const startTime = new Date(payload.startTimeIso);
+          const endTime = new Date(startTime.getTime() + (service.durationMinutes || 30) * 60000);
+          const shouldChargeDeposit = (tenant.depositRequired ?? true) && (payload.payDeposit !== false) && (tenant.depositAmount > 0);
+          const depositAmountNum = shouldChargeDeposit ? (tenant.depositAmount || 500) : 0;
+          const referenceNumber = payload.referenceNumber || this.generateReferenceNumber(tenant);
+          const lockKey = `lock_${payload.staffId}_${payload.startTimeIso.replace(/[:.]/g, '-')}`;
+
+          const localAppointment: Appointment = {
+            id: resData.appointmentId,
+            referenceNumber,
+            tenantId,
+            customerName: payload.customerName,
+            customerPhone: payload.customerPhone,
+            customerEmail: payload.customerEmail || '',
+            serviceId: payload.serviceId,
+            serviceName: service.name || payload.serviceId,
+            servicePrice: service.price || 0,
+            totalServicePrice: service.price || 0,
+            durationMinutes: service.durationMinutes || 30,
+            staffId: payload.staffId || 'any',
+            staffName,
+            startTime: startTime.toISOString(),
+            endTime: endTime.toISOString(),
+            status: resData.status === 'pending_payment' ? 'confirmed' : resData.status,
+            bookingStatus: resData.bookingStatus ?? 'confirmed',
+            bookingChannel: (payload.channel as BookingChannel) || 'web',
+            depositAmount: depositAmountNum,
+            depositRequired: shouldChargeDeposit,
+            paymentStatus: shouldChargeDeposit ? 'pending' : 'paid',
+            advanceAmount: depositAmountNum,
+            advancePaymentStatus: shouldChargeDeposit ? 'pending' : 'paid',
+            advancePaymentMethod: payload.paymentMethod || 'cash',
+            advanceTransactionId: shouldChargeDeposit ? `PH-${Math.floor(100000 + Math.random() * 900000)}` : undefined,
+            remainingBalance: resData.remainingBalance,
+            expiresAt: shouldChargeDeposit ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : undefined,
+            notes: payload.notes || '',
+            lockDocumentId: lockKey,
+            createdAt: new Date().toISOString(),
+            paidAt: undefined,
+            updatedAt: new Date().toISOString(),
+          };
+
+          this.appointments.unshift(localAppointment);
+          this.createOrUpdateCustomerFromAppointment(localAppointment);
+          this.saveState();
+          this.notifyListeners();
+        } catch (localErr: any) {
+          console.warn('Failed to update local state after Cloud Function booking:', localErr.message);
+        }
+
+        return result;
       } catch (error: any) {
         console.warn('Cloud function unavailable, falling back to local engine:', error.message);
         // Fall through to local engine instead of returning error
