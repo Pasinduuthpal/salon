@@ -23,7 +23,7 @@ import {
   INITIAL_APPOINTMENTS,
   INITIAL_SLOT_LOCKS
 } from './mockData';
-import { isFirebaseConfigured, db, functions } from '../firebase/config';
+import { isFirebaseConfigured, db, functions, auth } from '../firebase/config';
 import {
   collection,
   collectionGroup,
@@ -114,7 +114,7 @@ const STORAGE_CUSTOMERS_KEY = 'tharunya_salon_customers_v5_official';
 
 // Schema version for Firestore + localStorage migration tracking.
 // Increment this whenever the data model changes and add a migration step.
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /**
  * Applies incremental schema migrations to a tenant document.
@@ -124,6 +124,7 @@ const SCHEMA_VERSION = 1;
  *
  * Steps:
  *   v1: Add default timezone ('Asia/Colombo') and schemaVersion = 1
+ *   v2: Add default themeMode ('dark') for tenants missing the field
  */
 function migrateTenant(tenant: Tenant): Tenant {
   let migrated = { ...tenant };
@@ -132,6 +133,14 @@ function migrateTenant(tenant: Tenant): Tenant {
   if ((migrated.schemaVersion ?? 0) < 1) {
     if (!migrated.timezone) {
       migrated.timezone = 'Asia/Colombo';
+    }
+    migrated.schemaVersion = 1;
+  }
+
+  // v2: Add default themeMode ('dark') if missing
+  if ((migrated.schemaVersion ?? 0) < 2) {
+    if (!migrated.themeMode) {
+      migrated.themeMode = 'dark';
     }
     migrated.schemaVersion = SCHEMA_VERSION;
   }
@@ -232,30 +241,32 @@ class BookingService {
         console.warn('Firestore tenants real-time sync notification:', err.message);
       });
 
-      // Listen for global payouts collection
-      const payoutsCol = collection(db, 'payouts');
-      onSnapshot(payoutsCol, (snapshot) => {
-        snapshot.docChanges().forEach((change) => {
-          const payout = normalizeFirestoreTimestamps({ ...change.doc.data(), id: change.doc.id }) as PlatformPayoutRecord;
-          const idx = this.payouts.findIndex((p) => p.id === payout.id);
-          if (change.type === 'added' || change.type === 'modified') {
-            if (idx >= 0) {
-              const remoteUpdated = payout.updatedAt ? new Date(payout.updatedAt).getTime() : 0;
-              const localUpdated = this.payouts[idx].updatedAt ? new Date(this.payouts[idx].updatedAt).getTime() : 0;
-              if (remoteUpdated > localUpdated) {
-                this.payouts[idx] = payout;
+      // Listen for global payouts collection (requires authenticated access; no public read rule exists)
+      if (auth?.currentUser) {
+        const payoutsCol = collection(db, 'payouts');
+        onSnapshot(payoutsCol, (snapshot) => {
+          snapshot.docChanges().forEach((change) => {
+            const payout = normalizeFirestoreTimestamps({ ...change.doc.data(), id: change.doc.id }) as PlatformPayoutRecord;
+            const idx = this.payouts.findIndex((p) => p.id === payout.id);
+            if (change.type === 'added' || change.type === 'modified') {
+              if (idx >= 0) {
+                const remoteUpdated = payout.updatedAt ? new Date(payout.updatedAt).getTime() : 0;
+                const localUpdated = this.payouts[idx].updatedAt ? new Date(this.payouts[idx].updatedAt).getTime() : 0;
+                if (remoteUpdated > localUpdated) {
+                  this.payouts[idx] = payout;
+                }
+              } else {
+                this.payouts.unshift(payout);
               }
-            } else {
-              this.payouts.unshift(payout);
+            } else if (change.type === 'removed') {
+              if (idx >= 0) this.payouts.splice(idx, 1);
             }
-          } else if (change.type === 'removed') {
-            if (idx >= 0) this.payouts.splice(idx, 1);
-          }
+          });
+          this.saveState();
+        }, (err) => {
+          console.warn('Firestore payouts sync error:', err.message);
         });
-        this.saveState();
-      }, (err) => {
-        console.warn('Firestore payouts sync error:', err.message);
-      });
+      }
 
       // Also ensure active tenant's appointments are actively listened to
       this.syncTenantAppointments(this.activeTenantId);
@@ -408,10 +419,20 @@ class BookingService {
       }
 
       const storedServices = localStorage.getItem(STORAGE_SERVICES_KEY);
-      this.services = storedServices ? JSON.parse(storedServices) : [...INITIAL_SERVICES, ...ROYAL_SALON_SERVICES];
+      let parsedServices: Service[] = storedServices ? JSON.parse(storedServices) : [];
+      // Fall back to mock data if localStorage is empty or missing tharunya services
+      // (can happen if a prior Firestore fetch wiped the local cache via replace behavior)
+      if (!parsedServices.length || !parsedServices.some((s) => s.tenantId === 'salon-tharunya')) {
+        parsedServices = [...INITIAL_SERVICES, ...ROYAL_SALON_SERVICES];
+      }
+      this.services = parsedServices;
 
       const storedStaff = localStorage.getItem(STORAGE_STAFF_KEY);
-      this.staff = storedStaff ? JSON.parse(storedStaff) : INITIAL_STAFF;
+      let parsedStaff: StaffMember[] = storedStaff ? JSON.parse(storedStaff) : [];
+      if (!parsedStaff.length || !parsedStaff.some((st) => st.tenantId === 'salon-tharunya')) {
+        parsedStaff = INITIAL_STAFF;
+      }
+      this.staff = parsedStaff;
 
       const storedAppointments = localStorage.getItem(STORAGE_APPOINTMENTS_KEY);
       // Normalize any Firestore Timestamp objects that may have been cached before the
@@ -675,8 +696,8 @@ class BookingService {
       const services: Service[] = snapshot.docs.map((d) =>
         normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as Service
       );
-      // Update local cache
-      this.services = services;
+      // Update local cache — merge tenant-specific services, preserving other tenants' data
+      this.services = this.services.filter((s) => s.tenantId !== targetTenant).concat(services);
       this.saveState();
       this.notifyListeners();
       return services;
@@ -772,8 +793,8 @@ class BookingService {
       const staff: StaffMember[] = snapshot.docs.map((d) =>
         normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as StaffMember
       );
-      // Update local cache
-      this.staff = staff;
+      // Update local cache — merge tenant-specific staff, preserving other tenants' data
+      this.staff = this.staff.filter((st) => st.tenantId !== targetTenant).concat(staff);
       this.saveState();
       this.notifyListeners();
       return staff;
@@ -1231,8 +1252,8 @@ class BookingService {
         const data = normalizeFirestoreTimestamps({ ...d.data(), id: d.id }) as Appointment;
         return normalizeAppointment(data);
       });
-      // Update local cache
-      this.appointments = appointments;
+      // Update local cache — merge tenant-specific appointments, preserving other tenants' data
+      this.appointments = this.appointments.filter((a) => a.tenantId !== targetTenant).concat(appointments);
       this.saveState();
       this.notifyListeners();
       return appointments;
@@ -1322,10 +1343,16 @@ class BookingService {
     if (isFirebaseConfigured && functions) {
       try {
         const bookFn = httpsCallable<any, any>(functions, 'initiateDepositBooking');
-        const response = await bookFn({
-          ...payload,
-          tenantId,
-        });
+        const timeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Cloud function timeout')), 8000)
+        );
+        const response = await Promise.race([
+          bookFn({
+            ...payload,
+            tenantId,
+          }),
+          timeoutPromise,
+        ]);
 
         const resData = response.data;
         const result = {

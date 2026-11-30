@@ -40,36 +40,36 @@ export const CustomerLookupPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-80px)] py-6 px-4 max-w-lg mx-auto space-y-5 animate-fade-in">
+    <div className="min-h-[calc(100vh-80px)] py-6 px-4 max-w-lg mx-auto space-y-5 animate-fade-in depth-bg">
       
-      <div className="text-center space-y-1">
+      <div className="text-center space-y-1 animate-stagger-up stagger-1">
         <h1 className="font-serif text-2xl font-bold gold-gradient-text">
           My Bookings
         </h1>
-        <p className="text-xs text-salon-400">
+        <p className="text-xs text-[var(--theme-text-muted)]">
           Find your appointment by phone number or reference code.
         </p>
       </div>
 
       {/* Search Input */}
-      <form onSubmit={handleSearch} className="relative">
+      <form onSubmit={handleSearch} className="relative animate-stagger-up stagger-2">
         <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Phone (e.g. 077 234 5678) or Booking Ref ID"
-          className="w-full pl-4 pr-20 py-3 rounded-2xl bg-salon-900 border border-salon-700 text-slate-100 placeholder-salon-500 text-xs focus:outline-none focus:border-gold-400"
+          className="w-full pl-4 pr-20 py-3 rounded-2xl bg-[var(--theme-card)] border border-[var(--theme-border)] text-[var(--theme-text)] placeholder-[var(--theme-text-muted-subtle)] text-xs focus:outline-none focus:border-[var(--theme-border-focus)]"
         />
         <button
           type="submit"
-          className="absolute right-1.5 top-1.5 bottom-1.5 px-4 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs"
+          className="absolute right-1.5 top-1.5 bottom-1.5 px-4 rounded-xl [background-image:linear-gradient(135deg,#dfbc4b_0%,#c49927_50%,#a47c17_100%)] text-salon-950 font-bold text-xs shadow-[var(--theme-focus-shadow)]"
         >
           Find
         </button>
       </form>
 
       {cancelFeedback && (
-        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs text-center">
+        <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs text-center animate-stagger-up stagger-3">
           {cancelFeedback}
         </div>
       )}
@@ -77,25 +77,25 @@ export const CustomerLookupPage: React.FC = () => {
       {/* Results */}
       <div className="space-y-3">
         {hasSearched && results.length === 0 ? (
-          <div className="p-8 text-center text-salon-400 text-xs glass-panel rounded-2xl">
-            <AlertCircle className="w-6 h-6 text-salon-500 mx-auto mb-2" />
+          <div className="p-8 text-center text-[var(--theme-text-muted)] text-xs glass-elevated rounded-2xl float-shadow animate-stagger-up stagger-4">
+            <AlertCircle className="w-6 h-6 text-[var(--theme-text-muted-subtle)] mx-auto mb-2" />
             No bookings found for "{searchQuery}".
           </div>
         ) : (
-          results.map((appt) => {
+          results.map((appt, idx) => {
             const startDate = new Date(appt.startTime);
             const isCancelled = appt.status === 'cancelled';
 
             return (
               <div
                 key={appt.id}
-                className="glass-panel rounded-2xl p-4 border border-salon-800 space-y-3 text-xs"
+                className={`glass-elevated rounded-2xl p-4 border border-[var(--theme-border)] space-y-3 text-xs float-shadow animate-stagger-up stagger-${idx + 5}`}
               >
                 <div className="flex items-start justify-between">
                   <div>
-                    <h3 className="font-semibold text-slate-100 text-sm">{appt.serviceName}</h3>
-                    <p className="text-salon-400 text-[11px]">with {appt.staffName}</p>
-                    <span className="font-mono text-[10px] text-gold-400 font-bold">Ref: {appt.referenceNumber || appt.id}</span>
+                    <h3 className="font-semibold text-[var(--theme-text)] text-sm">{appt.serviceName}</h3>
+                    <p className="text-[var(--theme-text-muted)] text-[11px]">with {appt.staffName}</p>
+                    <span className="font-mono text-[10px] text-[var(--theme-accent)] font-bold">Ref: {appt.referenceNumber || appt.id}</span>
                   </div>
 
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
@@ -105,15 +105,15 @@ export const CustomerLookupPage: React.FC = () => {
                   </span>
                 </div>
 
-                <div className="p-2.5 rounded-xl bg-salon-950/60 text-slate-200 text-xs space-y-1.5">
+                <div className="p-2.5 rounded-xl bg-[var(--theme-bg-secondary)]/50 text-[var(--theme-text-secondary)] text-xs space-y-1.5">
                   <div>
-                    {format(startDate, 'EEEE, MMMM d, yyyy')} at <strong className="text-gold-300">{format(startDate, 'hh:mm a')}</strong>
+                    {format(startDate, 'EEEE, MMMM d, yyyy')} at <strong className="text-[var(--theme-accent)]">{format(startDate, 'hh:mm a')}</strong>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-salon-800/60">
+                  <div className="flex items-center justify-between text-[11px] pt-1 border-t border-[var(--theme-border)]/60">
                     <span className="text-emerald-400 font-semibold">
                       Advance: LKR {appt.advanceAmount || appt.depositAmount || 0} ({appt.advancePaymentStatus === 'paid' ? 'Paid' : 'Pending'})
                     </span>
-                    <span className="text-slate-300">
+                    <span className="text-[var(--theme-text-muted-subtle)]">
                       Balance Due: <strong>LKR {(appt.remainingBalance !== undefined ? appt.remainingBalance : Math.max(0, (appt.servicePrice || 0) - (appt.advanceAmount || 0))).toLocaleString()}</strong>
                     </span>
                   </div>

@@ -2,16 +2,76 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme-dependent design tokens.
+ * Dark (current) lives in :root; light mode overrides via [data-theme="light"].
+ */
 :root {
   color-scheme: dark;
+
+  --theme-bg: #0a0b0e;
+  --theme-bg-secondary: #12141a;
+  --theme-card: #181b24;
+  --theme-card-hover: #202430;
+
+  --theme-text: #f1f4f9;
+  --theme-text-secondary: #cbd3e1;
+  --theme-text-muted: #94a0b8;
+  --theme-text-muted-subtle: #64718f;
+
+  --theme-border: rgba(212, 175, 55, 0.12);
+  --theme-border-hover: rgba(212, 175, 55, 0.35);
+  --theme-border-focus: rgba(212, 175, 55, 0.6);
+
+  --theme-accent: #d4af37;
+  --theme-accent-hover: #ebd068;
+
+  --theme-scrollbar-track: #0a0b0e;
+  --theme-scrollbar-thumb: #2f3545;
+  --theme-scrollbar-thumb-hover: #cfa93e;
+
+  --theme-glass-bg: rgba(18, 20, 26, 0.75);
+  --theme-glass-hover-bg: rgba(24, 27, 36, 0.85);
+
+  --theme-focus-shadow: 0 0 20px -3px rgba(212, 175, 55, 0.25);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --theme-bg: #ffffff;
+  --theme-bg-secondary: #f8fafc;
+  --theme-card: #ffffff;
+  --theme-card-hover: #f1f5f9;
+
+  --theme-text: #0f172a;
+  --theme-text-secondary: #334155;
+  --theme-text-muted: #64748b;
+  --theme-text-muted-subtle: #94a3b8;
+
+  --theme-border: rgba(0, 0, 0, 0.08);
+  --theme-border-hover: rgba(0, 0, 0, 0.15);
+  --theme-border-focus: rgba(184, 142, 40, 0.45);
+
+  --theme-accent: #b88e28;
+  --theme-accent-hover: #dfbc4b;
+
+  --theme-scrollbar-track: #f8fafc;
+  --theme-scrollbar-thumb: #cbd5e1;
+  --theme-scrollbar-thumb-hover: #b88e28;
+
+  --theme-glass-bg: rgba(255, 255, 255, 0.7);
+  --theme-glass-hover-bg: rgba(241, 245, 249, 0.9);
+
+  --theme-focus-shadow: 0 0 20px -3px rgba(184, 142, 40, 0.18);
 }
 
 body {
   margin: 0;
-  background-color: #0a0b0e;
-  color: #f1f4f9;
+  background-color: var(--theme-bg);
+  color: var(--theme-text);
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   overflow-x: hidden;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 /* Custom Luxury Scrollbar */
@@ -20,31 +80,31 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0a0b0e;
+  background: var(--theme-scrollbar-track);
 }
 ::-webkit-scrollbar-thumb {
-  background: #2f3545;
+  background: var(--theme-scrollbar-thumb);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #cfa93e;
+  background: var(--theme-scrollbar-thumb-hover);
 }
 
 /* Glassmorphic Cards & Panels */
 .glass-panel {
-  background: rgba(18, 20, 26, 0.75);
+  background: var(--theme-glass-bg);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(212, 175, 55, 0.12);
+  border: 1px solid var(--theme-border);
 }
 
 .glass-panel-hover {
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .glass-panel-hover:hover {
-  background: rgba(24, 27, 36, 0.85);
-  border-color: rgba(212, 175, 55, 0.35);
-  box-shadow: 0 10px 30px -10px rgba(212, 175, 55, 0.15);
+  background: var(--theme-glass-hover-bg);
+  border-color: var(--theme-border-hover);
+  box-shadow: var(--theme-focus-shadow);
   transform: translateY(-2px);
 }
 
@@ -54,7 +114,7 @@ body {
   box-shadow: 0 0 20px -3px rgba(212, 175, 55, 0.25);
 }
 
-/* Gold Gradient Accents */
+/* Gold Gradient Accents (brand accent, theme-independent) */
 .gold-gradient-text {
   background: linear-gradient(135deg, #fbf7e8 0%, #d4af37 50%, #aa8218 100%);
   -webkit-background-clip: text;
@@ -78,4 +138,124 @@ body {
 /* Subtle Shimmer Effect */
 .shimmer-line {
   background: linear-gradient(90deg, transparent, rgba(212, 175, 55, 0.4), transparent);
+}
+
+/* ==========================================
+ * Antigravity Design Tokens
+ * Weightlessness, spatial depth, glassmorphism,
+ * staggered motion, reduced-motion safe.
+ * ========================================== */
+
+/* Floating / weightless shadows (never animated continuously) */
+.float-shadow {
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(212, 175, 55, 0.06);
+}
+.float-shadow-lg {
+  box-shadow: 0 24px 60px -16px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(212, 175, 55, 0.08);
+}
+
+/* Elevated glass panel (pops forward in Z) */
+.glass-elevated {
+  background: var(--theme-glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--theme-border);
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5);
+}
+.glass-elevated:hover {
+  border-color: var(--theme-border-hover);
+  box-shadow: 0 28px 56px -14px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(212, 175, 55, 0.15);
+}
+
+/* Isometric card tilt for dashboard grids */
+.isometric {
+  transform: rotateX(12deg) rotateZ(-2deg);
+  transform-origin: center;
+}
+.isometric:hover {
+  transform: rotateX(8deg) rotateZ(-1deg) scale(1.02);
+}
+
+/* Spatial depth layers */
+.depth-bg {
+  position: relative;
+  overflow: hidden;
+}
+.depth-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(600px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(212, 175, 55, 0.06), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+.depth-bg:hover::after {
+  opacity: 1;
+}
+
+/* Staggered entrance keyframes */
+@keyframes ag-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) rotateX(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotateX(0);
+  }
+}
+@keyframes ag-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-stagger-up {
+  animation: ag-fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.stagger-1 { animation-delay: 0.08s; }
+.stagger-2 { animation-delay: 0.16s; }
+.stagger-3 { animation-delay: 0.24s; }
+.stagger-4 { animation-delay: 0.32s; }
+.stagger-5 { animation-delay: 0.40s; }
+
+.float-slow {
+  animation: ag-float 6s ease-in-out infinite;
+}
+.float-fast {
+  animation: ag-float 3s ease-in-out infinite;
+}
+
+/* Reduced motion: respect user preference, keep layout but remove motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-stagger-up,
+  .float-slow,
+  .float-fast,
+  .glass-panel-hover:hover,
+  .glass-elevated:hover,
+  .isometric:hover {
+    animation: none !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Entrance utilities applied via Tailwind arbitrary values keep layout stable */
+.will-change-transform {
+  will-change: transform;
 }

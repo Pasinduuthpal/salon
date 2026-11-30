@@ -23,7 +23,9 @@ import {
   CreditCard,
   CheckCircle,
   Users,
-  Building2 as Building2Icon
+  Building2 as Building2Icon,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -253,6 +255,15 @@ export const SuperAdminPortal: React.FC = () => {
                     <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-bold uppercase border border-emerald-500/30">
                       {tenant.status}
                     </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                        tenant.themeMode === 'light'
+                          ? 'bg-salon-50/20 text-slate-900 border-salon-200/50'
+                          : 'bg-salon-950/40 text-slate-300 border-salon-700/50'
+                      }`}
+                    >
+                      {tenant.themeMode === 'light' ? 'White' : 'Dark'}
+                    </span>
                   </div>
 
                   <p className="text-xs text-salon-400 line-clamp-2">
@@ -303,6 +314,22 @@ export const SuperAdminPortal: React.FC = () => {
                       <span>Owner Admin</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </button>
+                  </div>
+
+                  <div className="space-y-1 pt-2 border-t border-salon-800/50">
+                    <label className="text-[10px] text-salon-400 block mb-1">Portal Theme</label>
+                    <select
+                      value={tenant.themeMode ?? 'dark'}
+                      onChange={(e) => {
+                        const next = e.target.value as 'dark' | 'light';
+                        bookingService.saveTenant({ ...tenant, themeMode: next });
+                        showToast(`Theme set to ${next === 'light' ? 'White' : 'Black'} for ${tenant.name}`);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 text-xs font-semibold focus:outline-none focus:border-gold-400"
+                    >
+                      <option value="dark">Black (Dark Mode)</option>
+                      <option value="light">White (Light Mode)</option>
+                    </select>
                   </div>
 
                   {tenant.balanceOwed > 0 && (
@@ -677,6 +704,7 @@ const NewTenantModal: React.FC<{
   const [depositRequired, setDepositRequired] = useState(true);
   const [depositAmount, setDepositAmount] = useState(500);
   const [depositPaymentMethod, setDepositPaymentMethod] = useState<'bank_transfer' | 'payhere' | 'both'>('both');
+  const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
   const [bankName, setBankName] = useState('Commercial Bank of Ceylon');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolderName, setAccountHolderName] = useState('');
@@ -712,6 +740,7 @@ const NewTenantModal: React.FC<{
       balanceOwed: 0,
       currency: 'LKR',
       themeColor: '#D4AF37',
+      themeMode,
       createdAt: new Date().toISOString(),
     };
 
@@ -833,6 +862,28 @@ const NewTenantModal: React.FC<{
                   className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Theme / Appearance */}
+          <div className="p-3.5 sm:p-4 rounded-xl bg-salon-950 border border-salon-800 space-y-3">
+            <h4 className="font-bold text-gold-400 flex items-center gap-2">
+              <Sun className="w-4 h-4 shrink-0" />
+              Appearance & Theme
+            </h4>
+            <div>
+              <label className="block text-salon-300 font-semibold mb-1">Customer Portal Theme</label>
+              <select
+                value={themeMode}
+                onChange={(e) => setThemeMode(e.target.value as 'dark' | 'light')}
+                className="w-full px-3 py-2 rounded-xl bg-salon-900 border border-salon-700 text-slate-100 focus:outline-none focus:border-gold-400"
+              >
+                <option value="dark">Black (Dark Mode)</option>
+                <option value="light">White (Light Mode)</option>
+              </select>
+              <p className="text-[10px] text-salon-500 mt-1">
+                Controls the black/white theme of the salon's public booking page. Super admin only.
+              </p>
             </div>
           </div>
 

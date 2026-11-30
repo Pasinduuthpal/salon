@@ -72,9 +72,24 @@ const makeTenant = (overrides: Partial<Tenant> = {}): Tenant => ({
 });
 
 // UTC helper: Nov 23 2026 is a Monday. 4:30 AM UTC = 10:00 AM Asia/Colombo.
-const MONDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 23, 4, 30, 0)); // 10:00 AM Colombo
-const MONDAY_8PM_COLOMBO = new Date(Date.UTC(2026, 10, 23, 14, 30, 0)); // 8:00 PM Colombo (after hours)
-const SATURDAY_10AM_COLOMBO = new Date(Date.UTC(2026, 10, 28, 4, 30, 0)); // 10:00 AM Colombo Saturday (closed) - future date
+// NOTE: Tests run against "now", so slot dates must be computed relative to the
+// current date to avoid the "Time has passed" check masking the behaviour under test.
+const nextColomboSlot = (weekday: number, hour: number, minute = 0): Date => {
+  const now = new Date();
+  const colomboNow = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Colombo' }));
+  const d = new Date(colomboNow);
+  d.setHours(hour, minute, 0, 0);
+  let shift = weekday - d.getDay();
+  if (shift < 0) shift += 7;
+  d.setDate(d.getDate() + shift);
+  if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 7);
+  return d;
+};
+
+// Monday = 1, Saturday = 6 (getDay convention)
+const MONDAY_10AM_COLOMBO = nextColomboSlot(1, 10, 0); // 10:00 AM Colombo
+const MONDAY_8PM_COLOMBO = nextColomboSlot(1, 20, 0); // 8:00 PM Colombo (after hours)
+const SATURDAY_10AM_COLOMBO = nextColomboSlot(6, 10, 0); // 10:00 AM Colombo Saturday (closed)
 
 describe('BookingService', () => {
   beforeEach(() => {
@@ -137,8 +152,8 @@ describe('BookingService', () => {
       bookingService.saveService(service);
       bookingService.saveStaff(staff);
 
-      // 1:00 PM Colombo = 7:30 AM UTC
-      const onePM = new Date(Date.UTC(2026, 10, 23, 7, 30, 0));
+      // 1:00 PM Colombo (Monday), within the lunch break 13:00-14:00
+      const onePM = nextColomboSlot(1, 13, 0);
       const slots = bookingService.computeAvailableSlots(onePM, 'staff_test', 30, 'test-tenant');
 
       const onePMSlot = slots.find((s) => s.displayTime.includes('1:00 PM'));

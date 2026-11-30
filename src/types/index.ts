@@ -101,6 +101,13 @@ export interface Tenant {
   currency: string; // "LKR"
   timezone?: string; // IANA timezone, e.g. "Asia/Colombo" (default: "Asia/Colombo")
   themeColor?: string;
+  themeMode?: 'dark' | 'light';
+  socialLinks?: {
+    instagram?: string;
+    facebook?: string;
+    youtube?: string;
+    tiktok?: string;
+  };
   schemaVersion?: number; // Schema version for migration tracking
   createdAt: string;
   updatedAt?: string;

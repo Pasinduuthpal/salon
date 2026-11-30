@@ -32,12 +32,12 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-80px)] flex items-center justify-center p-4 py-12 animate-fade-in">
+    <div className="min-h-[calc(100vh-80px)] flex items-center justify-center p-4 py-12 animate-fade-in depth-bg">
       <div className="w-full max-w-md space-y-6">
         
         {/* Brand Header */}
-        <div className="text-center space-y-3">
-          <div className="w-16 h-16 rounded-2xl overflow-hidden border border-gold-500/50 shadow-glow-gold mx-auto bg-salon-950 p-1">
+        <div className="text-center space-y-3 animate-stagger-up stagger-1">
+          <div className="w-16 h-16 rounded-2xl overflow-hidden border border-[var(--theme-border-focus)] shadow-[var(--theme-focus-shadow)] mx-auto bg-[var(--theme-card)] p-1 float-slow">
             <img
               src="/images/salon-tharunya-logo.jpg"
               alt="Salon Tharunya & Academy"
@@ -48,7 +48,7 @@ export const LoginPage: React.FC = () => {
             <h1 className="font-serif text-2xl sm:text-3xl font-bold gold-gradient-text uppercase tracking-wider">
               Salon Tharunya & Academy
             </h1>
-            <p className="text-xs sm:text-sm text-salon-400 mt-1 max-w-sm mx-auto">
+            <p className="text-xs sm:text-sm text-[var(--theme-text-muted)] mt-1 max-w-sm mx-auto">
               Staff & Client Portal
             </p>
           </div>
@@ -56,16 +56,16 @@ export const LoginPage: React.FC = () => {
 
         {/* Current Auth Status Card */}
         {user ? (
-          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-gold-500/40 space-y-5 bg-salon-900/90 text-slate-100 shadow-2xl">
+          <div className="glass-elevated rounded-3xl p-6 sm:p-8 border border-[var(--theme-border-focus)] space-y-5 bg-[var(--theme-card)] text-[var(--theme-text)] float-shadow-lg animate-stagger-up stagger-2">
             <div className="flex items-center gap-4">
               <img
                 src={user.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80'}
                 alt={user.displayName || 'User'}
-                className="w-14 h-14 rounded-full object-cover border-2 border-gold-500/40"
+                className="w-14 h-14 rounded-full object-cover border-2 border-[var(--theme-border-focus)] float-slow"
               />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <h3 className="font-serif text-lg font-bold text-slate-100 truncate">
+                  <h3 className="font-serif text-lg font-bold text-[var(--theme-text)] truncate">
                     {user.displayName || 'Authenticated User'}
                   </h3>
                   <span
@@ -80,20 +80,20 @@ export const LoginPage: React.FC = () => {
                     {user.role}
                   </span>
                 </div>
-                <p className="text-xs text-salon-400 font-mono mt-0.5 truncate">{user.email}</p>
+                <p className="text-xs text-[var(--theme-text-muted)] font-mono mt-0.5 truncate">{user.email}</p>
                 {user.tenantId && (
-                  <p className="text-[11px] text-gold-400 mt-1 font-mono">
+                  <p className="text-[11px] text-[var(--theme-accent)] mt-1 font-mono">
                     Assigned Salon: <strong>{user.tenantId}</strong>
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 animate-stagger-up stagger-3">
               {user.role === 'super_admin' && (
                 <Link
                   to="/super-admin"
-                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl gold-gradient-button text-salon-950 font-bold text-xs shadow-glow-gold"
+                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl [background-image:linear-gradient(135deg,#dfbc4b_0%,#c49927_50%,#a47c17_100%)] text-salon-950 font-bold text-xs shadow-[var(--theme-focus-shadow)]"
                 >
                   <Building2 className="w-4 h-4" />
                   <span>Go to Super Admin</span>
@@ -104,7 +104,7 @@ export const LoginPage: React.FC = () => {
               {(user.role === 'salon_owner' || user.role === 'super_admin') && (
                 <Link
                   to="/admin"
-                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-gold-500/15 text-gold-300 border border-gold-500/40 hover:bg-gold-500/25 font-bold text-xs"
+                  className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[var(--theme-accent)]/15 text-[var(--theme-accent)] border border-[var(--theme-accent)]/40 hover:bg-[var(--theme-accent)]/25 font-bold text-xs"
                 >
                   <ShieldCheck className="w-4 h-4" />
                   <span>Go to Salon Admin</span>
@@ -114,7 +114,7 @@ export const LoginPage: React.FC = () => {
 
               <button
                 onClick={logout}
-                className="col-span-full py-2.5 px-4 rounded-xl bg-salon-800 hover:bg-salon-750 text-salon-300 text-xs font-semibold transition-colors"
+                className="col-span-full py-2.5 px-4 rounded-xl bg-[var(--theme-card-hover)] hover:bg-[var(--theme-card)] text-[var(--theme-text-muted)] text-xs font-semibold transition-colors border border-[var(--theme-border)]"
               >
                 Sign Out
               </button>
@@ -122,7 +122,7 @@ export const LoginPage: React.FC = () => {
           </div>
         ) : (
           /* Primary Google Sign-In Card */
-          <div className="glass-panel rounded-3xl p-6 sm:p-8 border border-gold-500/30 space-y-6 bg-salon-900/90 text-slate-100 shadow-2xl">
+          <div className="glass-elevated rounded-3xl p-6 sm:p-8 border border-[var(--theme-border-focus)] space-y-6 bg-[var(--theme-card)] text-[var(--theme-text)] float-shadow-lg animate-stagger-up stagger-2">
             {error && (
               <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -130,7 +130,7 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
-            <div className="space-y-3">
+            <div className="space-y-3 animate-stagger-up stagger-3">
               <button
                 onClick={handleGoogleLogin}
                 disabled={isLoading}
@@ -159,7 +159,7 @@ export const LoginPage: React.FC = () => {
               </button>
             </div>
 
-            <p className="text-center text-xs text-salon-500">
+            <p className="text-center text-xs text-[var(--theme-text-muted)] animate-stagger-up stagger-4">
               Sign in with your Google account to access your salon management dashboard or client profile.
             </p>
           </div>

@@ -29,6 +29,7 @@ export const INITIAL_TENANTS: Tenant[] = [
     currency: 'LKR',
     timezone: 'Asia/Colombo',
     themeColor: '#D4AF37',
+    themeMode: 'dark',
     schemaVersion: 1,
     createdAt: new Date(Date.now() - 45 * 86400000).toISOString(),
   },
@@ -58,6 +59,7 @@ export const INITIAL_TENANTS: Tenant[] = [
     currency: 'LKR',
     timezone: 'Asia/Colombo',
     themeColor: '#D4AF37',
+    themeMode: 'dark',
     schemaVersion: 1,
     createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
   }

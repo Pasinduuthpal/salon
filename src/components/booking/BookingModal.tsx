@@ -401,8 +401,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   goToStep(2);
                 }}
                 className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-center justify-between ${isSelected
-                  ? 'bg-gold-500/15 border-gold-400'
-                  : 'bg-salon-950/60 border-salon-800 hover:border-gold-500/30'
+                  ? 'bg-[var(--theme-accent)]/15 border-[var(--theme-border-focus)]'
+                  : 'bg-[var(--theme-bg-secondary)]/60 border-[var(--theme-border)] hover:border-[var(--theme-border-focus)]'
                 }`}
               >
                 <div className="min-w-0 pr-3">
@@ -435,7 +435,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return (
         <div className="space-y-4">
           {/* Selected Service Banner */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-salon-950/80 border border-gold-500/25 text-xs">
+          <div className="flex items-center justify-between p-3 rounded-xl bg-[var(--theme-bg-secondary)]/70 border border-[var(--theme-border-focus)] text-xs">
             <div>
               <span className="text-slate-100 font-bold">{selectedService.name}</span>
               <span className="text-salon-400 block text-[11px] mt-0.5">
@@ -499,8 +499,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     type="button"
                     onClick={() => setSelectedDate(d)}
                     className={`flex flex-col items-center justify-center min-w-[56px] py-2 px-1 rounded-xl border text-xs transition-all shrink-0 ${isSelected
-                      ? 'bg-gold-500 text-salon-950 font-bold border-gold-400 shadow-glow-gold'
-                      : 'bg-salon-950 text-salon-300 border-salon-800 hover:border-gold-500/30'
+                      ? 'bg-[var(--theme-accent)] text-salon-950 font-bold border-[var(--theme-border-focus)] shadow-[var(--theme-focus-shadow)]'
+                      : 'bg-[var(--theme-bg-secondary)] text-[var(--theme-text-muted)] border-[var(--theme-border)] hover:border-[var(--theme-border-focus)]'
                       }`}
                   >
                     <span className="text-[9px] uppercase font-bold">
@@ -545,8 +545,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       type="button"
                       onClick={() => setSelectedTimeIso(s.timeIso)}
                       className={`py-2 px-1 rounded-xl text-xs font-semibold transition-all border text-center ${isSelected
-                        ? 'bg-gold-500 text-salon-950 border-gold-400 font-bold shadow-glow-gold'
-                        : 'bg-salon-950 text-slate-200 border-salon-800 hover:border-gold-500/40'
+                        ? 'bg-[var(--theme-accent)] text-salon-950 border-[var(--theme-border-focus)] font-bold shadow-[var(--theme-focus-shadow)]'
+                        : 'bg-[var(--theme-bg-secondary)] text-[var(--theme-text-secondary)] border-[var(--theme-border)] hover:border-[var(--theme-border-focus)]'
                         }`}
                     >
                       {s.displayTime}
@@ -563,7 +563,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (stepNum === 3 && selectedService && selectedTimeIso) {
       return (
         <div className="space-y-3.5">
-          <div className="p-3 rounded-xl bg-salon-950/70 border border-gold-500/25 text-xs flex justify-between items-center">
+          <div className="p-3 rounded-xl bg-[var(--theme-bg-secondary)]/70 border border-[var(--theme-border-focus)] text-xs flex justify-between items-center">
             <div>
               <span className="text-slate-100 font-bold">{selectedService.name}</span>
               <span className="text-salon-400 block text-[11px]">
@@ -651,7 +651,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return (
         <div className="space-y-4">
           {/* Pricing Breakdown Card */}
-          <div className="p-4 rounded-2xl bg-salon-950/80 border border-gold-500/30 space-y-2.5">
+          <div className="p-4 rounded-2xl bg-[var(--theme-bg-secondary)]/70 border border-[var(--theme-border-focus)] space-y-2.5">
             <div className="flex items-center justify-between text-xs pb-2 border-b border-salon-800">
               <span className="text-salon-300">Service Offering</span>
               <span className="font-semibold text-slate-100">{selectedService.name}</span>
@@ -770,7 +770,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               {/* Bank Details Luxury Card */}
               {selectedPaymentMethod === 'bank_transfer' && (
-                <div className="p-4 rounded-2xl bg-salon-950 border border-gold-500/40 text-xs space-y-3 animate-fade-in shadow-xl">
+                <div className="p-4 rounded-2xl bg-[var(--theme-card)] border border-[var(--theme-border-focus)] text-xs space-y-3 animate-fade-in float-shadow">
                   <div className="flex items-center justify-between pb-2 border-b border-salon-800">
                     <span className="font-bold text-gold-300 flex items-center gap-1.5">
                       <Landmark className="w-4 h-4" />
@@ -835,7 +835,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               {/* PayHere Online Gateway Info */}
               {selectedPaymentMethod === 'payhere' && (
-                <div className="p-4 rounded-2xl bg-gradient-to-b from-salon-850 to-salon-950 border border-salon-700 text-xs space-y-2 animate-fade-in">
+                <div className="p-4 rounded-2xl bg-gradient-to-b from-[var(--theme-card-hover)] to-[var(--theme-bg-secondary)] border border-[var(--theme-border)] text-xs space-y-2 animate-fade-in">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <CreditCard className="w-4 h-4 text-gold-400" />
@@ -878,7 +878,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           </div>
 
           {/* Prominent Golden Reference Box */}
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-gold-500/20 via-salon-900 to-gold-500/20 border-2 border-gold-400/60 text-center space-y-1.5 shadow-lg shadow-gold-500/10">
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-[var(--theme-accent)]/20 via-[var(--theme-bg-secondary)] to-[var(--theme-accent)]/20 border-2 border-[var(--theme-accent)]/60 text-center space-y-1.5 shadow-lg shadow-[var(--theme-focus-shadow)]">
             <span className="text-[10px] font-bold tracking-widest text-gold-400 uppercase block">
               Official Booking Reference Number
             </span>
@@ -901,7 +901,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
           {/* Bank Transfer Next Step Card */}
           {selectedPaymentMethod === 'bank_transfer' && currentTenant.depositRequired && (
-            <div className="p-3.5 rounded-2xl bg-salon-950 border border-gold-500/30 text-xs text-left space-y-2">
+            <div className="p-3.5 rounded-2xl bg-[var(--theme-bg-secondary)]/80 border border-[var(--theme-border-focus)] text-xs text-left space-y-2 float-shadow">
               <div className="flex items-center justify-between font-bold text-gold-300 pb-1 border-b border-salon-800">
                 <span className="flex items-center gap-1.5">
                   <Landmark className="w-4 h-4" />
@@ -919,7 +919,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           )}
 
           {/* Receipt Details Card */}
-          <div className="p-4 rounded-2xl bg-salon-950 border border-emerald-500/30 text-xs space-y-2 text-left">
+          <div className="p-4 rounded-2xl bg-[var(--theme-bg-secondary)]/70 border border-emerald-500/30 text-xs space-y-2 text-left float-shadow">
             <div className="flex items-center justify-between pb-1.5 border-b border-salon-800">
               <span className="text-salon-400">Payment Mode:</span>
               <span className="font-bold text-slate-200">
@@ -979,7 +979,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] w-full flex items-center justify-center p-3.5 sm:p-4 bg-salon-950/85 backdrop-blur-md animate-fade-in overflow-hidden"
+      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] w-full flex items-center justify-center p-3.5 sm:p-4 bg-[var(--theme-bg)]/80 backdrop-blur-md animate-fade-in overflow-hidden depth-bg"
       style={{
         paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 3.75rem)',
         paddingTop: 'calc(env(safe-area-inset-top, 0px) + 1rem)',
@@ -989,11 +989,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       {/* Centered Modal Card */}
       <div
-        className="w-full max-w-lg max-h-[74dvh] sm:max-h-[82vh] flex flex-col rounded-2xl sm:rounded-3xl bg-salon-900 border border-gold-500/40 text-slate-100 shadow-2xl overflow-y-auto my-auto"
+        className="w-full max-w-lg max-h-[74dvh] sm:max-h-[82vh] flex flex-col rounded-2xl sm:rounded-3xl bg-[var(--theme-card)] border border-[var(--theme-border-focus)] text-[var(--theme-text)] float-shadow-lg overflow-y-auto my-auto glass-elevated"
         onClick={(e) => e.stopPropagation()}
       >
                 {/* Modal Header */ }
-                <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-salon-800 bg-salon-950/80 shrink-0 sticky top-0 z-20">
+                <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-b border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]/60 shrink-0 sticky top-0 z-20 backdrop-blur-sm">
               <div className="flex items-center gap-2.5">
                 {currentTenant.logoUrl ? (
                   <img
@@ -1058,7 +1058,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
               {/* Modal Footer / Navigation Buttons */}
               {step < 5 && (
-                <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-t border-salon-800 bg-salon-900/90 shrink-0 sticky bottom-0 z-30 backdrop-blur-sm">
+                <div className="flex items-center justify-between px-4 sm:px-5 py-3 border-t border-[var(--theme-border)] bg-[var(--theme-bg-secondary)]/70 shrink-0 sticky bottom-0 z-30 backdrop-blur-md">
                   {step > 1 ? (
                     <button
                       type="button"
